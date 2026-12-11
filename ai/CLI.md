@@ -81,15 +81,27 @@ maapetit-cli screenshot --out shot.png -H
 maapetit-cli stats fishing --days 7 -H
 ```
 
-## 个人 QQ 机器人对接建议（NoneBot / Koishi / NapCat / OneBot）
+## 个人 QQ 机器人对接（内置 OneBot v11 + Antigravity 桥接）
 
-`maapetit-cli` 已经预留了面向机器人的完整闭环：
+`maapetit-cli qq` 已经内置跨平台（Windows 优先 + macOS/Linux 兼容、零第三方依赖）的 OneBot v11（NapCatQQ）与 Antigravity (`agy -p`) 桥接服务，完整部署指南见 [QQ_BOT.md](QQ_BOT.md)：
 
-1. **指令映射**：
-   - `/日常` → `maapetit-cli run --preset DailyClaims --detach --webhook http://127.0.0.1:8080/hook`
+```cmd
+:: Windows 一键初始化、干跑验证与启动
+scripts\maapetit-qq.cmd init -H
+scripts\maapetit-qq.cmd doctor -H
+scripts\maapetit-qq.cmd test-message "/验证" -H
+scripts\maapetit-qq.cmd serve
+```
+
+核心能力：
+
+1. **确定性快捷指令（0 延迟）**：
+   - `/验证` → 一键跑完 CLI 契约验证（`version`/`doctor`/`tasks`/`presets`/`run --check`/`install doctor`）
+   - `/日常` → `maapetit-cli run --preset DailyClaims --detach --webhook http://127.0.0.1:18080/maapetit-hook`
    - `/钓鱼 30` → `maapetit-cli run fishing_coastal --opt CoastalFishing_CustomStop=true --opt CoastalFishing_CustomStopLimits.max_duration_minutes=30 --detach --webhook ...`
-   - `/状态` → `maapetit-cli job list --status running`（读取 `summary` / `progress`）
+   - `/状态` → `maapetit-cli job list --limit 5`
    - `/停止` → `maapetit-cli stop`
-   - `/截图` → `maapetit-cli screenshot --out shot.png`（发送图片到 QQ）
+   - `/截图` → `maapetit-cli screenshot --base64`（以 `base64://` 发送图片到 QQ，无跨平台路径问题）
    - `/渔获` → `maapetit-cli stats fishing --days 1`
-2. **异步回调推送**：配置 `--webhook` 或环境变量 `MAAPETIT_CLI_WEBHOOK` 后，后台任务完成、失败、超时或被取消时会自动向机器人本地 HTTP 端口 POST JSON（包含 `event`、`job`、`status`、`summary`、`results`、`error`），无需机器人写轮询。
+2. **自然语言 → Antigravity (`agy -p`)**：直接发自然语言或 `/ai <需求>`，自动带入 `MAAPETIT_ROOT` / `MAAPETIT_CLI_HOST` / `MAAPETIT_CLI_WEBHOOK` 并按聊天维持会话上下文（`/重置` 清空）。
+3. **异步回调推送**：内置本地 HTTP Webhook 接收端，任务完成/失败/超时/取消时自动向发起聊天与通知白名单回推摘要与可选截图。

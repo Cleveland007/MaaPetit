@@ -6,6 +6,7 @@ MaaPetit 不内置模型。使用 Codex、Claude Code 等工具的用户，可�
 
 - `python -m maapetit.mcp`（源码位于 `src/maapetit/mcp.py`）：MCP 服务器，通过 stdio 通信，用运行包自带的 Python 启动，不需要联网。根目录 `ai/mcp_server.py` 为兼容旧配置的弃用垫片（计划在 `v0.4.0` 移除）。
 - `python -m maapetit.cli` / `maapetit-cli`（源码位于 `src/maapetit/cli/`，用法见 [CLI.md](CLI.md)）：面向 AI Agent 的无头任务编排 CLI（单 JSON 输出、`doctor`、`schema --skill`、`--check`、`--detach` + `job` 随起随停，支持本地 `maafw` 与 `--host` 双后端）。
+- `maapetit-cli qq` / `scripts/maapetit-qq.cmd`（源码位于 `src/maapetit/cli/qq_bot.py`，用法见 [QQ_BOT.md](QQ_BOT.md)，面向 AI Agent 的极简接入清单见 [AGENT_SETUP_CLI_QQ.md](AGENT_SETUP_CLI_QQ.md)）：零外部依赖、Windows 优先且兼容 macOS/Linux 的 OneBot v11（NapCatQQ）+ Antigravity (`agy -p`) 个人 QQ 机器人桥接服务。
 - `skills/maapetit-setup/`：首次配置的流程说明，复制到 AI 工具的 skills 目录即可使用。
 
 ## 权限

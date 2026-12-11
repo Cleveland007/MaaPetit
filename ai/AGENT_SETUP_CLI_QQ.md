@@ -1,0 +1,140 @@
+# MaaPetit CLI & Personal QQ Bot — Agent Setup Runbook
+
+> **Audience**: AI Coding Agents (Antigravity / Claude Code / Codex / OpenCode) onboarding a user's **Windows** (primary) or **macOS/Linux** machine to `maapetit-cli` and the built-in OneBot v11 + Agent QQ Bot bridge.
+> **Constraint**: Zero third-party Python dependencies (pure Python 3.12+ stdlib). Never commit `config/qq-bot.toml` or `.local/` (both are gitignored).
+
+---
+
+## 0. Command Prefix by OS
+
+| OS | CLI Command | QQ Bot Command |
+| --- | --- | --- |
+| **Windows** (primary) | `scripts\maapetit-cli.cmd` | `scripts\maapetit-qq.cmd` |
+| **macOS / Linux** | `PYTHONPATH=src python3 -m maapetit.cli` | `scripts/maapetit-qq.sh` |
+
+*(On Windows, `scripts\*.cmd` auto-detects `python\python.exe` → `.venv\Scripts\python.exe` → `uv` → system `python` and forces `PYTHONUTF8=1`.)*
+
+---
+
+## 1. Install `maapetit-cli` Skill & Verify CLI Contract
+
+Run in the MaaPetit root directory:
+
+```bash
+# 1. Install SKILL.md globally for Antigravity / Codex / OpenCode / Claude Code
+<CLI> install all --global -H
+<CLI> install doctor --global -H
+
+# 2. Verify CLI contract (every command returns one JSON object with ok: true/false)
+<CLI> version -H
+<CLI> doctor -H
+<CLI> tasks list -H
+<CLI> run claim_mail --opt Mail_DeleteRead=keep --check -H
+```
+
+Expected:
+- `install doctor` reports `"installed": true, "current": true` for the target agent.
+- `run ... --check` returns `"ok": true` and a deterministic `"plan_sha256"` without touching the game.
+- `doctor` returns `"ready": true` on Windows when `maafw` is available or `--host http://127.0.0.1:12701` is reachable (offline macOS dev machines report `maafw.available: false`, which is normal for contract checks).
+
+---
+
+## 2. Start OneBot v11 Protocol Backend (NapCatQQ)
+
+The host running Antigravity + `maapetit-qq` **does NOT need desktop QQ open**. Use a secondary QQ account inside NapCatQQ:
+
+### Windows (Recommended — Native, No Docker)
+1. Download and unzip **NapCat.Shell (Windows)** from NapNeko releases and launch it.
+2. Open WebUI `http://127.0.0.1:6099/webui` (get one-time token from console logs) and scan QR code with the bot QQ account.
+3. In **网络配置 → 新建 → WebSocket 服务器**, create and enable:
+   - `host`: `127.0.0.1`
+   - `port`: `3001`
+   - `messagePostFormat`: `array`
+   - `enable`: `true`
+
+### macOS / Linux (Docker Test Stack)
+```bash
+docker compose -f scripts/docker-compose.napcat.yml up -d
+docker logs --tail 40 maapetit-napcat   # Read WebUI URL + token, scan QR in browser
+```
+In WebUI **网络配置 → 新建 → WebSocket 服务器**, set `host: 0.0.0.0`, `port: 3001`, `messagePostFormat: array`, `enable: true`.
+*(Alternatively, Agents may hot-configure via local NapCat WebUI API `/api/auth/login` + `/api/OB11Config/SetConfig` without restarting the container.)*
+
+---
+
+## 3. Initialize & Configure `config/qq-bot.toml`
+
+```bash
+<QQ> init -H
+```
+
+Edit `config/qq-bot.toml` (only fill the required fields):
+
+```toml
+[onebot]
+mode = "client"               # "client" connects to NapCat WS; "server" accepts Reverse WS
+url = "ws://127.0.0.1:3001"
+access_token = ""             # Must match NapCat WS token if set
+
+[security]
+allowed_users = [<USER_MAIN_QQ_ID>]   # REQUIRED: empty rejects all messages
+allowed_groups = []                   # Optional group whitelist (requires @bot or /maa)
+notify_users = [<USER_MAIN_QQ_ID>]    # Receives async --webhook job notifications
+
+[maapetit]
+host = ""                     # Windows GUI host (keeps HDR & mouse hook): "http://127.0.0.1:12701"
+
+[webhook]
+enabled = true
+host = "127.0.0.1"
+port = 18080
+path = "/maapetit-hook"
+screenshot_on_finish = false  # Set true on Windows to auto-attach base64:// screenshot
+
+[agent]
+enabled = true
+provider = "antigravity"      # "antigravity" | "claude" | "codex" | "custom"
+binary = "agy"                # Resolved via shutil.which (handles .exe/.cmd on Windows)
+effort = "low"                # Keeps QQ turns fast; optional fast model via `agy models`
+model = ""                    # Optional, e.g. "gemini-4-hydrogen-low"
+```
+
+---
+
+## 4. Verify & Launch
+
+1. **Ensure Agent CLI is signed in** in the user's normal terminal (run `agy` once, complete OAuth, then `/exit`).
+2. **Run pre-flight checks & offline dry-run**:
+   ```bash
+   <QQ> doctor -H
+   <QQ> test-message "/验证" -H
+   <QQ> test-message "/钓鱼 20 预检" -H
+   ```
+3. **Start live bridge daemon** (in the user's terminal so Keychain/credential store is accessible):
+   ```bash
+   <QQ> serve
+   ```
+   Confirm stderr prints:
+   - `webhook receiver listening on http://127.0.0.1:18080/maapetit-hook`
+   - `connected to OneBot v11 WS`
+
+---
+
+## 5. Verification Checklist in QQ (from `allowed_users` Private Chat)
+
+| Send in QQ | Expected Behavior |
+| --- | --- |
+| `/帮助` | Instant (<0.5s) command list |
+| `/验证` | Instant 5/5 CLI contract report + `doctor` + `agy` path |
+| `/截图` | Returns game screenshot as `base64://` image (when game/host connected) |
+| `帮我打开游戏，领取每日奖励，然后开始钓鱼` | Antigravity verifies `tasks`, compiles multi-step `--plan`, runs `--check` (`plan_sha256`), and launches `--detach` when runtime is ready |
+| `暂停钓鱼，帮我把紫色品质以下的鱼做成时鱼汤卖掉` | Checks running jobs; detects unsupported steps (auto-select recipe / auto-sell) and replies with exact fallback: `功能还不支持，请反馈给作者，将在后续版本支持。` |
+| `/重置` | Resets per-chat Antigravity `conversation_id` |
+
+---
+
+## 6. Agent Troubleshooting Notes
+
+- **Bot does not reply in QQ**: Check `config/qq-bot.toml` `[security].allowed_users` includes the sender's QQ ID and NapCat WS server is enabled on `:3001`.
+- **Natural language reports auth required**: Run `<QQ> serve` from the user's own terminal (not a restricted sandbox) after signing in via `agy`.
+- **Slow natural-language turns**: Keep `effort = "low"` and optionally set `[agent].model` to a lightweight model from `agy models`. Fast deterministic actions should use `/` slash commands (`/验证`, `/状态`, `/停止`, `/截图`, `/预检`).

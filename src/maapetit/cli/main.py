@@ -648,6 +648,37 @@ def _cmd_install(args: list[str], flags: dict[str, Any]) -> dict[str, Any]:
         raise CliError(str(exc), code="invalid_arguments", details={"usage": usage_of("install")}) from exc
 
 
+def _cmd_qq(args: list[str], flags: dict[str, Any]) -> tuple[dict[str, Any] | str, bool, int | None]:
+    from maapetit.cli.qq_bot import (
+        init_qq_config,
+        load_qq_config,
+        qq_doctor,
+        run_qq_serve,
+        run_qq_test_message,
+    )
+
+    sub = args[0] if args else "doctor"
+    root = resolve_root(flags.get("root"))
+    if sub == "init":
+        return init_qq_config(flags.get("out") or flags.get("config"), root=root, force=bool(flags.get("force"))), False, None
+    if sub == "doctor":
+        cfg = load_qq_config(flags.get("config"), root=root)
+        return qq_doctor(cfg, root=root), False, None
+    if sub == "test-message":
+        text = " ".join(args[1:]).strip()
+        if not text:
+            raise CliError("missing message text for qq test-message", code="invalid_arguments", details={"usage": usage_of("qq")})
+        cfg = load_qq_config(flags.get("config"), root=root)
+        user_id = _as_int(flags.get("user"), "user", default=0, min_val=0) or None
+        group_id = _as_int(flags.get("group"), "group", default=0, min_val=0) or None
+        return run_qq_test_message(cfg, text, user_id=user_id, group_id=group_id, root=root), False, None
+    if sub == "serve":
+        cfg = load_qq_config(flags.get("config"), root=root)
+        exit_code = run_qq_serve(cfg, root=root)
+        return "", True, exit_code
+    raise CliError(f"unknown qq subcommand: {sub}", code="invalid_arguments", details={"usage": usage_of("qq")})
+
+
 def _cmd_version(flags: dict[str, Any]) -> dict[str, Any]:
     from maapetit.cli import CLI_NAME, CLI_VERSION
     root = resolve_root(flags.get("root"))
@@ -737,6 +768,12 @@ def run_cli(argv: list[str]) -> tuple[int, dict[str, Any] | str, bool]:
         if cmd == "install":
             res = _cmd_install(rest, flags)
             return (0 if res.get("ok") else 1), res, False
+        if cmd == "qq":
+            res_or_text, is_raw, explicit_code = _cmd_qq(rest, flags)
+            if is_raw:
+                return (explicit_code if explicit_code is not None else 0), res_or_text, True
+            assert isinstance(res_or_text, dict)
+            return (0 if res_or_text.get("ok") else 1), res_or_text, False
         if cmd == "version":
             res = _cmd_version(flags)
             return 0, res, False

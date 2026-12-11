@@ -1,0 +1,28 @@
+# macOS / Linux 开发测试用 NapCatQQ Docker 配置
+# 注意：Windows 主力环境无需 Docker，请直接使用 NapCat.Shell 原生免安装版（见 ai/QQ_BOT.md）。
+#
+# 使用方式（在仓库根目录运行）：
+#   docker compose -f scripts/docker-compose.napcat.yml up -d
+#   docker compose -f scripts/docker-compose.napcat.yml logs -f napcat
+#
+# 扫码登录（建议使用 QQ 小号）后，访问 http://127.0.0.1:6099 打开 NapCat WebUI，
+# 在「网络配置」中添加「WebSocket 服务器」监听 0.0.0.0:3001（对应宿主机 127.0.0.1:3001），
+# 然后在 config/qq-bot.toml 中保持 [onebot].url = "ws://127.0.0.1:3001" 即可。
+
+services:
+  napcat:
+    image: ghcr.io/napneko/nodenapcat:latest
+    container_name: maapetit-napcat
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Shanghai
+      - NAPCAT_UID=1000
+      - NAPCAT_GID=1000
+    ports:
+      # OneBot v11 WebSocket 服务器端口（仅绑定本机回环，避免暴露到局域网）
+      - "127.0.0.1:3001:3001"
+      # NapCat WebUI 管理后台（仅绑定本机回环）
+      - "127.0.0.1:6099:6099"
+    volumes:
+      - ../.local/napcat/config:/app/napcat/config
+      - ../.local/napcat/qq:/root/.config/QQ

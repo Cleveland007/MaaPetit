@@ -162,6 +162,24 @@ COMMAND_SPECS: list[dict[str, Any]] = [
         "summary": "Install or verify the generated maapetit-cli SKILL.md for Antigravity, Codex, OpenCode, and Claude Code.",
     },
     {
+        "name": "qq",
+        "effects": ["read", "files", "network", "process"],
+        "usage": (
+            f"{CLI_NAME} qq init [--out path] [--force] | "
+            f"{CLI_NAME} qq doctor [--config path] | "
+            f"{CLI_NAME} qq test-message <text> [--config path] [--user id] [--group id] | "
+            f"{CLI_NAME} qq serve [--config path]"
+        ),
+        "flags": [
+            _fl("config", "path", "Path to qq-bot.toml or JSON config (default config/qq-bot.toml)"),
+            _fl("out", "path", "Output path for qq init"),
+            _fl("force", None, "Overwrite existing config in qq init"),
+            _fl("user", "id", "Simulated QQ user_id for qq test-message"),
+            _fl("group", "id", "Simulated QQ group_id for qq test-message"),
+        ],
+        "summary": "Manage and run the cross-platform OneBot v11 (NapCatQQ) + Antigravity QQ bot bridge.",
+    },
+    {
         "name": "version",
         "effects": ["read"],
         "usage": f"{CLI_NAME} version",

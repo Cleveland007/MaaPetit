@@ -222,12 +222,13 @@ class ManifestAndDiscoveryTests(unittest.TestCase):
             workspace.mkdir()
             fake_home.mkdir()
 
-            # Project-local install covers all 4 agents (antigravity, codex, opencode, claude)
+            # Project-local install covers all 5 agents (antigravity, workbuddy, codex, opencode, claude)
             res = install_skill("all", cwd=workspace, home=fake_home, interface_version="0.2.6-beta.1")
             self.assertTrue(res["ok"])
-            self.assertEqual([t["target"] for t in res["targets"]], ["antigravity", "codex", "opencode", "claude"])
+            self.assertEqual([t["target"] for t in res["targets"]], ["antigravity", "workbuddy", "codex", "opencode", "claude"])
             self.assertTrue(all(t["installed"] and t["changed"] for t in res["targets"]))
             self.assertTrue((workspace / ".agents" / "skills" / CLI_NAME / "SKILL.md").is_file())
+            self.assertTrue((workspace / ".workbuddy" / "skills" / CLI_NAME / "SKILL.md").is_file())
             self.assertTrue((workspace / ".opencode" / "skills" / CLI_NAME / "SKILL.md").is_file())
             self.assertTrue((workspace / ".claude" / "skills" / CLI_NAME / "SKILL.md").is_file())
 
@@ -241,18 +242,19 @@ class ManifestAndDiscoveryTests(unittest.TestCase):
             self.assertTrue(doc["ok"])
             self.assertTrue(all(t["installed"] and t["current"] for t in doc["targets"]))
 
-            # Global install writes distinct user paths for all 4 agents
+            # Global install writes distinct user paths for all 5 agents
             gres = install_skill("all", is_global=True, cwd=workspace, home=fake_home, interface_version="0.2.6-beta.1")
             self.assertTrue(gres["ok"])
             self.assertTrue((fake_home / ".gemini" / "config" / "skills" / CLI_NAME / "SKILL.md").is_file())
+            self.assertTrue((fake_home / ".workbuddy" / "skills" / CLI_NAME / "SKILL.md").is_file())
             self.assertTrue((fake_home / ".codex" / "skills" / CLI_NAME / "SKILL.md").is_file())
             self.assertTrue((fake_home / ".config" / "opencode" / "skills" / CLI_NAME / "SKILL.md").is_file())
             self.assertTrue((fake_home / ".claude" / "skills" / CLI_NAME / "SKILL.md").is_file())
 
             # Comma-separated & alias targets work
-            sres = install_skill("agy,opencode", is_global=True, cwd=workspace, home=fake_home, interface_version="0.2.6-beta.1")
+            sres = install_skill("agy,wb,opencode", is_global=True, cwd=workspace, home=fake_home, interface_version="0.2.6-beta.1")
             self.assertTrue(sres["ok"])
-            self.assertEqual([t["target"] for t in sres["targets"]], ["antigravity", "opencode"])
+            self.assertEqual([t["target"] for t in sres["targets"]], ["antigravity", "workbuddy", "opencode"])
 
     def test_tasks_list_describe_and_presets(self) -> None:
         code, res, _ = run_cli(["tasks", "list", "--root", str(ROOT)])

@@ -102,7 +102,7 @@ class WebhookConfig:
 @dataclass
 class AgentConfig:
     enabled: bool = True
-    provider: str = "antigravity"  # antigravity | claude | codex | custom
+    provider: str = "antigravity"  # antigravity | workbuddy | claude | codex | custom
     binary: str = "agy"
     model: str = ""
     mode: str = ""
@@ -197,14 +197,14 @@ screenshot_on_finish = false
 
 [agent]
 enabled = true
-# 支持: "antigravity"（默认，调用 agy -p）| "claude" | "codex" | "custom"
+# 支持: "antigravity"（默认，调用 agy -p）| "workbuddy"（自动探测 WorkBuddy 内置 codebuddy CLI）| "claude" | "codex" | "custom"
 provider = "antigravity"
-# Windows 会自动解析 agy.exe / agy.cmd；也可填写绝对路径
+# provider = "workbuddy" 时可留空自动探测本机 WorkBuddy.app / Windows WorkBuddy 内置 CLI
 binary = "agy"
 model = ""
-# agy 执行模式：""（默认）| "plan" | "accept-edits" | "auto"
+# 执行模式：antigravity 支持 "" | "plan" | "accept-edits" | "auto"；workbuddy 默认 "auto"
 mode = ""
-# agy 推理档位："low"（推荐，QQ 回复快）| "medium" | "high" | ""（跟随全局默认）
+# 推理档位："low"（推荐，QQ 回复快）| "medium" | "high" | ""（跟随全局默认）
 effort = "low"
 extra_args = []
 # 工作目录（留空则默认为 MaaPetit 根目录）
@@ -301,10 +301,15 @@ def load_qq_config(path: str | Path | None = None, *, root: Path | None = None) 
 
     ag = raw.get("agent") or {}
     default_preamble = AgentConfig().preamble
+    provider = str(os.environ.get("MAAPETIT_QQ_AGENT_PROVIDER") or ag.get("provider") or "antigravity").strip().lower()
+    default_bin = "codebuddy" if provider in ("workbuddy", "codebuddy") else ("claude" if provider == "claude" else ("codex" if provider == "codex" else "agy"))
+    raw_bin = os.environ.get("MAAPETIT_QQ_AGENT_BIN")
+    if raw_bin is None:
+        raw_bin = ag.get("binary")
     cfg.agent = AgentConfig(
         enabled=bool(ag.get("enabled", True)),
-        provider=str(os.environ.get("MAAPETIT_QQ_AGENT_PROVIDER") or ag.get("provider") or "antigravity").strip().lower(),
-        binary=str(os.environ.get("MAAPETIT_QQ_AGENT_BIN") or ag.get("binary") or "agy").strip(),
+        provider=provider,
+        binary=str(raw_bin if raw_bin is not None else default_bin).strip(),
         model=str(ag.get("model") or "").strip(),
         mode=str(ag.get("mode") or "").strip(),
         effort=str(ag.get("effort") if ag.get("effort") is not None else "low").strip(),
@@ -349,6 +354,48 @@ def resolve_executable(binary: str) -> str | None:
     if candidate.is_file():
         return str(candidate.resolve())
     return shutil.which(binary)
+
+
+def discover_workbuddy_binary() -> str | None:
+    """Locate WorkBuddy / CodeBuddy CLI on macOS, Windows, or PATH."""
+    for name in ("codebuddy", "cbc", "workbuddy"):
+        found = shutil.which(name)
+        if found:
+            return found
+
+    candidates: list[Path] = []
+    if sys.platform == "darwin":
+        candidates.extend(
+            [
+                Path("/Applications/WorkBuddy.app/Contents/Resources/app.asar.unpacked/cli/bin/codebuddy"),
+                Path.home() / "Applications" / "WorkBuddy.app" / "Contents" / "Resources" / "app.asar.unpacked" / "cli" / "bin" / "codebuddy",
+            ]
+        )
+    elif os.name == "nt":
+        local_app = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+        prog_files = Path(os.environ.get("PROGRAMFILES") or r"C:\Program Files")
+        for base in (local_app / "Programs" / "WorkBuddy", prog_files / "WorkBuddy"):
+            cli_bin = base / "resources" / "app.asar.unpacked" / "cli" / "bin"
+            for fname in ("codebuddy.cmd", "codebuddy.exe", "codebuddy"):
+                candidates.append(cli_bin / fname)
+
+    for cand in candidates:
+        if cand.is_file():
+            return str(cand.resolve())
+    return None
+
+
+def resolve_agent_executable(provider: str, binary: str) -> str | None:
+    norm = (provider or "").strip().lower()
+    if binary:
+        found = resolve_executable(binary)
+        if found:
+            return found
+    if norm in ("workbuddy", "codebuddy"):
+        return discover_workbuddy_binary()
+    if norm == "antigravity" and not binary:
+        return resolve_executable("agy")
+    return None
 
 
 def build_subprocess_argv(binary: str, args: list[str]) -> list[str]:
@@ -854,13 +901,31 @@ def parse_agent_output(stdout_text: str, stderr_text: str = "") -> tuple[str, st
                 return "\n".join(parts).strip(), conv_str
         return None, conv_str
 
-    # 1. Single JSON object
+    # 1. Single JSON object or JSON array (e.g. WorkBuddy / CodeBuddy --output-format json)
     try:
         parsed = json.loads(text)
         if isinstance(parsed, dict):
             reply, conv = _extract_from_obj(parsed)
             if reply is not None:
                 return reply, conv
+        elif isinstance(parsed, list):
+            conv_from_list: str | None = None
+            result_reply: str | None = None
+            assistant_reply: str | None = None
+            for item in parsed:
+                if not isinstance(item, dict):
+                    continue
+                reply_i, conv_i = _extract_from_obj(item)
+                if conv_i:
+                    conv_from_list = conv_i
+                if item.get("type") == "result" and reply_i:
+                    result_reply = reply_i
+                elif item.get("role") == "assistant" and reply_i:
+                    assistant_reply = reply_i
+            if result_reply is not None:
+                return result_reply, conv_from_list
+            if assistant_reply is not None:
+                return assistant_reply, conv_from_list
     except json.JSONDecodeError:
         pass
 
@@ -937,7 +1002,7 @@ class AgentBridge:
         self._save_sessions()
         return existed
 
-    def _build_command(self, prompt: str, conv_id: str | None) -> list[str]:
+    def _build_command(self, resolved_bin: str, prompt: str, conv_id: str | None) -> list[str]:
         ag = self.cfg.agent
         args: list[str] = []
         if ag.provider == "antigravity":
@@ -948,6 +1013,28 @@ class AgentBridge:
                 args.extend(["--model", ag.model])
             if ag.mode:
                 args.extend(["--mode", ag.mode])
+            if ag.effort:
+                args.extend(["--effort", ag.effort])
+            args.extend(ag.extra_args)
+        elif ag.provider in ("workbuddy", "codebuddy"):
+            args.extend(["-p", prompt, "--output-format", "json"])
+            if conv_id:
+                args.extend(["--resume", conv_id])
+            if ag.model:
+                args.extend(["--model", ag.model])
+            perm_mode = ag.mode or "bypassPermissions"
+            args.extend(["--permission-mode", perm_mode])
+            if perm_mode != "plan":
+                args.extend(
+                    [
+                        "--allowedTools",
+                        "Bash(python:*)",
+                        "Bash(python3:*)",
+                        "Bash(maapetit-cli:*)",
+                        "Bash(scripts\\maapetit-cli.cmd:*)",
+                        "Read",
+                    ]
+                )
             if ag.effort:
                 args.extend(["--effort", ag.effort])
             args.extend(ag.extra_args)
@@ -962,17 +1049,25 @@ class AgentBridge:
             args.extend(["exec", prompt, *ag.extra_args])
         else:
             args.extend([*ag.extra_args, prompt])
-        return build_subprocess_argv(ag.binary, args)
+        if (
+            os.name == "nt"
+            and ag.provider in ("workbuddy", "codebuddy")
+            and not resolved_bin.lower().endswith((".exe", ".cmd", ".bat"))
+        ):
+            node_bin = shutil.which("node") or "node"
+            return [node_bin, resolved_bin, *args]
+        return build_subprocess_argv(resolved_bin, args)
 
     async def ask(self, session_key: str, user_text: str) -> tuple[bool, str]:
         if not self.cfg.agent.enabled:
             return False, "Agent 对话未启用（请检查 config/qq-bot.toml 中的 [agent].enabled）。"
 
-        resolved = resolve_executable(self.cfg.agent.binary)
+        resolved = resolve_agent_executable(self.cfg.agent.provider, self.cfg.agent.binary)
         if not resolved:
             return (
                 False,
-                f"未找到 Agent 命令 `{self.cfg.agent.binary}`。请先安装并确保其在 PATH 中，或在 config/qq-bot.toml 指定完整路径。",
+                f"未找到 Agent 命令（provider={self.cfg.agent.provider}, binary={self.cfg.agent.binary!r}）。"
+                "请先安装并确保其在 PATH 中，或在 config/qq-bot.toml 指定完整路径。",
             )
 
         lock = self._locks.setdefault(session_key, asyncio.Lock())
@@ -986,7 +1081,7 @@ class AgentBridge:
                     header_parts.append(catalog_hint)
                 prompt = "\n\n".join(header_parts) + f"\n\n用户消息：{user_text}"
 
-            cmd = self._build_command(prompt, conv_id)
+            cmd = self._build_command(resolved, prompt, conv_id)
             cwd = Path(self.cfg.agent.cwd).expanduser().resolve() if self.cfg.agent.cwd else self.root
             src_dir = str((self.root / "src").resolve())
             existing_py = os.environ.get("PYTHONPATH", "")
@@ -999,8 +1094,9 @@ class AgentBridge:
                 }
             )
             t_start = time.monotonic()
+            bin_label = Path(resolved).name
             sys.stderr.write(
-                f"[maapetit-qq] invoking {self.cfg.agent.binary} "
+                f"[maapetit-qq] invoking {bin_label} "
                 f"(provider={self.cfg.agent.provider}, effort={self.cfg.agent.effort or 'default'}, "
                 f"resume={'yes' if conv_id else 'no'})...\n"
             )
@@ -1084,7 +1180,7 @@ class AgentBridge:
                 self._save_sessions()
 
             elapsed = time.monotonic() - t_start
-            sys.stderr.write(f"[maapetit-qq] {self.cfg.agent.binary} finished in {elapsed:.1f}s (code={proc.returncode})\n")
+            sys.stderr.write(f"[maapetit-qq] {bin_label} finished in {elapsed:.1f}s (code={proc.returncode})\n")
             sys.stderr.flush()
             if proc.returncode != 0:
                 detail = reply or stderr_text.strip() or f"exit code {proc.returncode}"
@@ -1203,9 +1299,10 @@ class QQBotRouter:
                 "/截图 (/screenshot) — 截取当前游戏画面并回传",
                 "/渔获 [天数] — 查询最近 N 天渔获统计",
                 "/cli <原始参数...> — 透传执行任意 maapetit-cli 命令",
-                "━━ Antigravity 自然语言编排 ━━",
+                "━━ AI 自然语言编排（Antigravity / WorkBuddy）━━",
                 f"当前 Agent: {agent_line}",
-                "直接发自然语言（或 /ai <需求>）即可让 Antigravity 编排与排查；发 /重置 清空上下文。",
+                "/agent [antigravity|workbuddy] — 查看或实时切换 Agent 引擎",
+                "直接发自然语言（或 /ai <需求>）即可编排与排查；发 /重置 清空上下文。",
             ]
         )
 
@@ -1223,7 +1320,10 @@ class QQBotRouter:
 
         if head in ("/reset", "/重置"):
             existed = self.agent.reset_session(target.session_key)
-            return [text_segment("已重置当前会话的 Antigravity 上下文。" if existed else "当前没有待清空的会话上下文。")]
+            return [text_segment("已重置当前会话的 Agent 上下文。" if existed else "当前没有待清空的会话上下文。")]
+
+        if head in ("/agent", "/切换"):
+            return self._cmd_agent(target, rest)
 
         if head in ("/doctor", "/自检"):
             return await self._cmd_doctor()
@@ -1282,6 +1382,53 @@ class QQBotRouter:
         # Natural language -> Antigravity
         ok, reply = await self.agent.ask(target.session_key, cleaned)
         return [text_segment(reply if ok else f"⚠️ {reply}")]
+
+    def _cmd_agent(self, target: ChatTarget, rest: str) -> list[dict[str, Any]]:
+        choice = rest.strip().lower()
+        if not choice or choice == "status":
+            resolved = resolve_agent_executable(self.cfg.agent.provider, self.cfg.agent.binary)
+            wb_bin = discover_workbuddy_binary()
+            agy_bin = resolve_executable("agy")
+            return [
+                text_segment(
+                    "\n".join(
+                        [
+                            f"🤖 当前 Agent: {self.cfg.agent.provider} ({resolved or '未找到'})",
+                            f"模型: {self.cfg.agent.model or '默认'} | 推理档位: {self.cfg.agent.effort or '默认'}",
+                            f"可用引擎: antigravity({'✅' if agy_bin else '❌'}) / workbuddy({'✅' if wb_bin else '❌'})",
+                            "切换用法: /agent workbuddy 或 /agent antigravity",
+                        ]
+                    )
+                )
+            ]
+        aliases = {
+            "agy": "antigravity",
+            "antigravity": "antigravity",
+            "wb": "workbuddy",
+            "work-buddy": "workbuddy",
+            "workbuddy": "workbuddy",
+            "codebuddy": "workbuddy",
+            "cbc": "workbuddy",
+            "claude": "claude",
+            "codex": "codex",
+        }
+        provider = aliases.get(choice)
+        if not provider:
+            return [text_segment("支持的引擎: antigravity / workbuddy / claude / codex")]
+        default_bin = {
+            "antigravity": "agy",
+            "workbuddy": "",
+            "claude": "claude",
+            "codex": "codex",
+        }[provider]
+        resolved = resolve_agent_executable(provider, default_bin)
+        if not resolved:
+            return [text_segment(f"❌ 切换失败：本机未找到 {provider} 可执行程序。")]
+        self.cfg.agent.provider = provider
+        self.cfg.agent.binary = resolved if provider == "workbuddy" else default_bin
+        self.cfg.agent.model = ""
+        self.agent.reset_session(target.session_key)
+        return [text_segment(f"✅ 已切换当前 Agent 为 {provider}（并已重置本聊天会话）。\n路径: {resolved}")]
 
     async def _cmd_doctor(self) -> list[dict[str, Any]]:
         _, data = await self.cli.run(["doctor"])
@@ -1352,8 +1499,11 @@ class QQBotRouter:
             reason = (doc.get("maafw") or {}).get("error") or doc.get("error") or "未配置 maafw / --host"
             lines.append(f"⚠️ doctor (仅离线契约可用：{reason})")
 
-        agy_bin = resolve_executable(self.cfg.agent.binary)
-        lines.append(f"{'✅' if agy_bin else '⚠️'} Agent ({self.cfg.agent.binary}): {agy_bin or '未找到'}")
+        agy_bin = resolve_agent_executable(self.cfg.agent.provider, self.cfg.agent.binary)
+        wb_bin = discover_workbuddy_binary()
+        lines.append(f"{'✅' if agy_bin else '⚠️'} 当前 Agent ({self.cfg.agent.provider}): {agy_bin or '未找到'}")
+        if self.cfg.agent.provider != "workbuddy" and wb_bin:
+            lines.append(f"✅ WorkBuddy 已就绪（发 /agent workbuddy 可切换）")
         lines.append(f"总计: {passed}/{len(checks)} 项 CLI 契约通过")
         return [text_segment("\n".join(lines))]
 
@@ -1758,7 +1908,8 @@ class QQBotService:
             async def _delayed_ack() -> None:
                 await asyncio.sleep(4.0)
                 try:
-                    await self.send_reply(target, [text_segment("⏳ 收到，Antigravity 正在解析需求并校验 MaaPetit CLI 能力，请稍候…")])
+                    label = "WorkBuddy" if self.cfg.agent.provider in ("workbuddy", "codebuddy") else self.cfg.agent.provider
+                    await self.send_reply(target, [text_segment(f"⏳ 收到，{label} 正在解析需求并校验 MaaPetit CLI 能力，请稍候…")])
                 except Exception:
                     pass
             ack_task = asyncio.create_task(_delayed_ack())
@@ -1889,9 +2040,11 @@ def _tcp_probe(host: str, port: int, timeout: float = 1.5) -> bool:
 
 def qq_doctor(cfg: QQBotConfig, *, root: Path | None = None) -> dict[str, Any]:
     resolved_root = root if root is not None else resolve_root(cfg.maapetit.root or None)
-    agent_bin = resolve_executable(cfg.agent.binary) if cfg.agent.enabled else None
+    agent_bin = resolve_agent_executable(cfg.agent.provider, cfg.agent.binary) if cfg.agent.enabled else None
+    wb_bin = discover_workbuddy_binary()
     skill_status = install_skill("doctor", is_global=True)
     agy_skill = next((t for t in skill_status.get("targets", []) if t.get("target") == "antigravity"), None)
+    wb_skill = next((t for t in skill_status.get("targets", []) if t.get("target") == "workbuddy"), None)
 
     onebot_reachable: bool | None = None
     if cfg.onebot.mode == "client":
@@ -1935,8 +2088,11 @@ def qq_doctor(cfg: QQBotConfig, *, root: Path | None = None) -> dict[str, Any]:
             "provider": cfg.agent.provider,
             "binary": cfg.agent.binary,
             "resolved_binary": agent_bin,
+            "workbuddy_binary": wb_bin,
             "antigravity_skill_installed": bool(agy_skill and agy_skill.get("installed")),
             "antigravity_skill_current": bool(agy_skill and agy_skill.get("current")),
+            "workbuddy_skill_installed": bool(wb_skill and wb_skill.get("installed")),
+            "workbuddy_skill_current": bool(wb_skill and wb_skill.get("current")),
         },
         "warnings": warnings,
     }

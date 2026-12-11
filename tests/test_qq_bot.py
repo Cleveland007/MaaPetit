@@ -189,6 +189,18 @@ class QQBotConfigAndSecurityTests(unittest.TestCase):
         self.assertEqual(reply3, "plain text response")
         self.assertIsNone(conv3)
 
+        # WorkBuddy / CodeBuddy JSON array output
+        wb_json = json.dumps(
+            [
+                {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}]},
+                {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "OK"}], "sessionId": "wb-sess-1"},
+                {"type": "result", "subtype": "success", "result": "OK", "session_id": "wb-sess-1"},
+            ]
+        )
+        reply4, conv4 = parse_agent_output(wb_json)
+        self.assertEqual(reply4, "OK")
+        self.assertEqual(conv4, "wb-sess-1")
+
 
 class QQBotNetworkAndProtocolTests(unittest.IsolatedAsyncioTestCase):
     async def test_pure_stdlib_websocket_client_server_large_payload_and_auth(self) -> None:

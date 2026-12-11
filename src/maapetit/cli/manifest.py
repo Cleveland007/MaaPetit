@@ -155,11 +155,11 @@ COMMAND_SPECS: list[dict[str, Any]] = [
     {
         "name": "install",
         "effects": ["files", "read"],
-        "usage": f"{CLI_NAME} install [antigravity|codex|opencode|claude|all|doctor] [--global]",
+        "usage": f"{CLI_NAME} install [antigravity|workbuddy|codex|opencode|claude|all|doctor] [--global]",
         "flags": [
-            _fl("global", None, "Install into user home (~/.gemini/config, ~/.codex, ~/.config/opencode, ~/.claude) instead of current workspace"),
+            _fl("global", None, "Install into user home (~/.gemini/config, ~/.workbuddy, ~/.codex, ~/.config/opencode, ~/.claude) instead of current workspace"),
         ],
-        "summary": "Install or verify the generated maapetit-cli SKILL.md for Antigravity, Codex, OpenCode, and Claude Code.",
+        "summary": "Install or verify the generated maapetit-cli SKILL.md for Antigravity, WorkBuddy, Codex, OpenCode, and Claude Code.",
     },
     {
         "name": "qq",
@@ -295,7 +295,7 @@ Common flags on commands: {common}. Machine-readable manifest: `{CLI_NAME} schem
 """
 
 
-AGENT_INSTALL_TARGETS = ("antigravity", "codex", "opencode", "claude")
+AGENT_INSTALL_TARGETS = ("antigravity", "workbuddy", "codex", "opencode", "claude")
 
 
 def install_skill(
@@ -313,6 +313,10 @@ def install_skill(
     else:
         aliases = {
             "agy": "antigravity",
+            "wb": "workbuddy",
+            "work-buddy": "workbuddy",
+            "codebuddy": "workbuddy",
+            "cbc": "workbuddy",
             "claude-code": "claude",
             "claudecode": "claude",
         }
@@ -334,6 +338,11 @@ def install_skill(
             base_home / ".gemini" / "config" / "skills" / CLI_NAME / "SKILL.md"
             if is_global
             else base_root / ".agents" / "skills" / CLI_NAME / "SKILL.md"
+        ),
+        "workbuddy": (
+            base_home / ".workbuddy" / "skills" / CLI_NAME / "SKILL.md"
+            if is_global
+            else base_root / ".workbuddy" / "skills" / CLI_NAME / "SKILL.md"
         ),
         "codex": (
             base_home / ".codex" / "skills" / CLI_NAME / "SKILL.md"

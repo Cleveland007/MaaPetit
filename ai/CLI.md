@@ -24,6 +24,7 @@ scripts\maapetit-cli.cmd install doctor --global -H
 | 目标 | 项目级目录（默认） | 全局目录（`--global`） |
 | --- | --- | --- |
 | `antigravity` | `.agents/skills/maapetit-cli/SKILL.md` | `~/.gemini/config/skills/maapetit-cli/SKILL.md` |
+| `workbuddy` | `.workbuddy/skills/maapetit-cli/SKILL.md` | `~/.workbuddy/skills/maapetit-cli/SKILL.md` |
 | `codex` | `.agents/skills/maapetit-cli/SKILL.md` | `~/.codex/skills/maapetit-cli/SKILL.md` |
 | `opencode` | `.opencode/skills/maapetit-cli/SKILL.md` | `~/.config/opencode/skills/maapetit-cli/SKILL.md` |
 | `claude` | `.claude/skills/maapetit-cli/SKILL.md` | `~/.claude/skills/maapetit-cli/SKILL.md` |

@@ -39,10 +39,23 @@ import {
   buildFishingStatsApiPath,
   buildFishingStatsExportFilename,
   formatFishingAccountOption,
+  resolveClearAccountTarget,
   resolvePreferredAccountKey,
   sortFishingAccounts,
+  type FishingClearTarget,
 } from '@/utils/fishingAccounts';
+import {
+  calcWeightedUnitPrice,
+  estimateFishingProfit,
+  formatDough,
+  formatUnitDough,
+  loadFishingProfitSettings,
+  lookupFishPriceInfo,
+  saveFishingProfitSettings,
+  type FishingProfitSettings,
+} from '@/utils/fishingProfit';
 import { ConfirmDialog } from './ConfirmDialog';
+import { FishingProfitCard } from './FishingProfitCard';
 import { Segmented } from './ui/FeaturePage';
 
 const MODE_ORDER: readonly FishingMode[] = ['coastal', 'bazaar_bridge', 'spot', 'assist'];
@@ -68,11 +81,7 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
   const [activeTab, setActiveTab] = useState<'daily' | 'overview'>('daily');
   const [monthKey, setMonthKey] = useState<string>(() => todayKey.slice(0, 7));
   const [selectedDay, setSelectedDay] = useState<string>(todayKey);
-  const [pendingClearTarget, setPendingClearTarget] = useState<{
-    key: string;
-    label: string | null;
-    scoped: boolean;
-  } | null>(null);
+  const [pendingClearTarget, setPendingClearTarget] = useState<FishingClearTarget | null>(null);
   const [data, setData] = useState<FishingStatsResponse | null>(null);
   const [selectedAccountKey, setSelectedAccountKey] = useState<string | null>(null);
   const selectedAccountKeyRef = useRef<string | null>(null);
@@ -83,6 +92,13 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
   const [speciesQuery, setSpeciesQuery] = useState('');
   const [speciesSort, setSpeciesSort] = useState<'count' | 'rarity' | 'recent'>('count');
   const [speciesRarityFilter, setSpeciesRarityFilter] = useState<SpeciesRarityFilter>('all');
+  const [profitSettings, setProfitSettings] = useState<FishingProfitSettings>(() =>
+    loadFishingProfitSettings(),
+  );
+  const handleChangeProfitSettings = useCallback((next: FishingProfitSettings) => {
+    setProfitSettings(next);
+    saveFishingProfitSettings(next);
+  }, []);
 
   const fetchStatsByKey = useCallback(async (accountKey: string | null) => {
     return isTauri()
@@ -129,6 +145,7 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
 
   const handleAccountChange = useCallback(
     (nextKey: string) => {
+      setPendingClearTarget(null);
       selectedAccountKeyRef.current = nextKey;
       setSelectedAccountKey(nextKey);
       void loadStats(false, nextKey);
@@ -136,42 +153,38 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
     [loadStats],
   );
 
-  const handleClear = useCallback(
-    async (lockedAccountKey: string, lockedAccountLabel?: string) => {
-      const seq = ++requestSeqRef.current;
-      setClearing(true);
-      try {
-        const hasMultipleAccounts = (data?.accounts.length ?? 0) > 1;
-        const res = isTauri()
-          ? await invoke<FishingStatsResponse>('clear_fishing_stats', {
-              accountKey: lockedAccountKey,
-            })
-          : await apiPost<FishingStatsResponse>(
-              buildFishingStatsApiPath('/fishing-stats/clear', lockedAccountKey),
-              {},
-            );
-        if (seq === requestSeqRef.current) {
-          selectedAccountKeyRef.current = res.selected_key;
-          setSelectedAccountKey(res.selected_key);
-          setData(res);
-          setError('');
-        }
-        toast.success(
-          lockedAccountLabel && (hasMultipleAccounts || lockedAccountKey !== 'default')
-            ? `已清空「${lockedAccountLabel}」的本地钓鱼统计`
-            : '已清空本地钓鱼统计',
-        );
-      } catch (err) {
-        toast.error(`清空失败：${String(err)}`);
-      } finally {
-        if (seq === requestSeqRef.current) {
-          setLoading(false);
-        }
-        setClearing(false);
+  const handleClear = useCallback(async (target: FishingClearTarget) => {
+    const seq = ++requestSeqRef.current;
+    setClearing(true);
+    try {
+      const res = isTauri()
+        ? await invoke<FishingStatsResponse>('clear_fishing_stats', {
+            accountKey: target.key,
+          })
+        : await apiPost<FishingStatsResponse>(
+            buildFishingStatsApiPath('/fishing-stats/clear', target.key),
+            {},
+          );
+      if (seq === requestSeqRef.current) {
+        selectedAccountKeyRef.current = res.selected_key;
+        setSelectedAccountKey(res.selected_key);
+        setData(res);
+        setError('');
       }
-    },
-    [data?.accounts.length],
-  );
+      toast.success(
+        target.label && target.isScoped
+          ? `已清空「${target.label}」的本地钓鱼统计`
+          : '已清空本地钓鱼统计',
+      );
+    } catch (err) {
+      toast.error(`清空失败：${String(err)}`);
+    } finally {
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
+      setClearing(false);
+    }
+  }, []);
 
   useEffect(() => {
     void loadStats();
@@ -278,6 +291,27 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
     [totals?.fish],
   );
 
+  const overviewProfitEstimate = useMemo(() => {
+    const fishMap: Record<string, number> = {};
+    const rarityMap: Record<string, string> = {};
+    const radiantMap: Record<string, number> = {};
+    for (const [name, info] of Object.entries(totals?.fish ?? {})) {
+      if ((info.count ?? 0) > 0) fishMap[name] = info.count;
+      if (info.rarity) rarityMap[name] = info.rarity;
+      if ((info.radiant_count ?? 0) > 0) radiantMap[name] = info.radiant_count!;
+    }
+    return estimateFishingProfit(
+      {
+        fish: fishMap,
+        fishRarity: rarityMap,
+        radiantFish: radiantMap,
+        unidentifiedCatches: totals?.total_unidentified_catches ?? 0,
+        durationSecs: totalDuration,
+      },
+      profitSettings,
+    );
+  }, [profitSettings, totalDuration, totals?.fish, totals?.total_unidentified_catches]);
+
   const modeRarityTotals = useMemo(() => {
     const acc: Record<string, { gold: number; purple: number }> = {};
     for (const dayDoc of Object.values(data?.stats?.days ?? {})) {
@@ -338,8 +372,10 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
   const availableDayKeys = useMemo(() => Object.keys(data?.stats?.days ?? {}).sort(), [data?.stats?.days]);
   const latestRecordedDay = availableDayKeys[availableDayKeys.length - 1];
   const hasAnyStats = availableDayKeys.length > 0 || totalCatches > 0 || totalSessions > 0;
-  const isScopedAccount =
-    (data?.accounts.length ?? 0) > 1 || Boolean(data?.selected_key && data?.selected_key !== 'default');
+  const clearTarget = useMemo(
+    () => resolveClearAccountTarget(data, activeAccountKey),
+    [activeAccountKey, data],
+  );
 
   const shiftMonth = (base: string, delta: number) => {
     const [y, m] = base.split('-').map(Number);
@@ -351,24 +387,20 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
     return `${y} 年 ${m} 月`;
   };
   const handleExportJson = () => {
-    if (!data?.stats || data.selected_key !== activeAccountKey) return;
+    if (!data?.stats || !clearTarget) return;
     const blob = new Blob([JSON.stringify(data.stats, null, 2)], {
       type: 'application/json;charset=utf-8',
     });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = buildFishingStatsExportFilename(data.selected_key, todayKey);
+    a.download = buildFishingStatsExportFilename(clearTarget.key, todayKey);
     a.click();
     URL.revokeObjectURL(url);
   };
   const openClearDialog = () => {
-    if (!data || data.selected_key !== activeAccountKey) return;
-    setPendingClearTarget({
-      key: data.selected_key,
-      label: activeAccount?.label ?? null,
-      scoped: isScopedAccount,
-    });
+    if (!clearTarget) return;
+    setPendingClearTarget(clearTarget);
   };
   const goToFlows = () => {
     if (shell) shell.navigateRootPage('main');
@@ -500,7 +532,7 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
               <button
                 type="button"
                 onClick={handleExportJson}
-                disabled={!availableDayKeys.length || data?.selected_key !== activeAccountKey}
+                disabled={loading || !availableDayKeys.length || !clearTarget}
                 title="导出本地钓鱼统计 JSON"
                 className="mp-btn mp-btn-sm"
               >
@@ -521,7 +553,7 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             onClick={openClearDialog}
-            disabled={clearing || !availableDayKeys.length || data?.selected_key !== activeAccountKey}
+            disabled={clearing || loading || !availableDayKeys.length || !clearTarget}
             className="mp-btn mp-btn-sm mp-btn-ghost text-error"
           >
             清空统计
@@ -549,6 +581,8 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
             onNavigateFlows={goToFlows}
             onNavigateAssist={goToAssist}
             canOpenAssist={tauriRuntime}
+            profitSettings={profitSettings}
+            onChangeProfitSettings={handleChangeProfitSettings}
           />
         ) : (
           <div className="w-full flex-1 flex flex-col gap-4 min-h-0">
@@ -653,6 +687,15 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
               </section>
             ) : (
               <>
+                {/* 累计收益估算白卡 */}
+                <FishingProfitCard
+                  title="累计渔获收益估算"
+                  estimate={overviewProfitEstimate}
+                  settings={profitSettings}
+                  onChangeSettings={handleChangeProfitSettings}
+                  emptyHint="暂无可估价的已识别鱼种，开启鱼名识别后将自动估算累计直卖与时鱼汤收益。"
+                />
+
                 {/* 全周期鱼种排行榜白卡（4 列 .mp-table，符合 stats-01-overview.html） */}
                 <section className="mp-card flex flex-col">
                   <div className="mp-card-head flex-wrap">
@@ -726,8 +769,15 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
                           {speciesRows.map((row) => {
                             const sharePct =
                               namedTotal > 0 ? Math.round((row.count / namedTotal) * 1000) / 10 : 0;
+                            const priceInfo = lookupFishPriceInfo(row.name, row.rarity);
+                            const unitWeighted = priceInfo
+                              ? calcWeightedUnitPrice(priceInfo.sellPrices, profitSettings.starWeights)
+                              : null;
+                            const rowPriceTitle = priceInfo && unitWeighted !== null
+                              ? `${row.name} · 加权单价约 ${formatUnitDough(unitWeighted)} 碎钱（1★${priceInfo.sellPrices[0]} / 2★${priceInfo.sellPrices[1]} / 3★${priceInfo.sellPrices[2]}）· 累计约 ${formatDough(unitWeighted * row.count)} 碎钱`
+                              : undefined;
                             return (
-                              <tr key={row.name}>
+                              <tr key={row.name} title={rowPriceTitle}>
                                 <td className="!pl-4">
                                   <span className="inline-flex items-center gap-2 font-medium text-text-primary">
                                     <span>{row.name}</span>
@@ -847,7 +897,7 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
         open={pendingClearTarget !== null}
         title="清空本地钓鱼统计"
         message={
-          pendingClearTarget?.scoped && pendingClearTarget.label
+          pendingClearTarget?.isScoped && pendingClearTarget.label
             ? `确定要清空「${pendingClearTarget.label}」的本地钓鱼统计记录吗？不会影响其他账号的记录，此操作无法撤销，建议先点击「导出」备份。`
             : '确定要清空所有本地钓鱼统计记录吗？此操作无法撤销，建议先点击「导出」备份。'
         }
@@ -858,7 +908,7 @@ export function TaskStatsPage({ onClose }: { onClose: () => void }) {
           const target = pendingClearTarget;
           setPendingClearTarget(null);
           if (target) {
-            void handleClear(target.key, target.label ?? undefined);
+            void handleClear(target);
           }
         }}
         onCancel={() => setPendingClearTarget(null)}

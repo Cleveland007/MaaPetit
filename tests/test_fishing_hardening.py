@@ -958,6 +958,35 @@ class TestFishingStaminaRetry(unittest.TestCase):
         self.assertEqual(outcome, "stamina")
         self.assertIs(interruption, frame)
 
+    def test_unconfirmed_cast_only_checks_stamina_before_resuming_patrol(self) -> None:
+        for action, extra in (
+            (cf_mod.CoastalFishingAction(), {}),
+            (bf_mod.BazaarBridgeFishingAction(), {"active_side": "left"}),
+        ):
+            with self.subTest(action=type(action).__name__):
+                now = 0.0
+
+                def sleep(seconds):
+                    nonlocal now
+                    now += seconds
+
+                find_text = Mock(return_value=None)
+                runtime = _make_stub_runtime(find_text_fn=find_text)
+                runtime.sleep = sleep
+                runtime.log = Mock()
+                vision = SimpleNamespace(tool_tab_ready=True, is_tool_visible=lambda _frame: True)
+                with patch.object(cf_mod.task_time, "monotonic", side_effect=lambda: now):
+                    result = action._finish_cast_and_reel(
+                        runtime, SimpleNamespace(), vision, SimpleNamespace(), SimpleNamespace(),
+                        bite_timeout=10.0, reel_timeout=10.0, record_harvest=False,
+                        harvest_counts=Counter(), cast_idx=1, **extra,
+                    )
+
+                self.assertEqual(result, ("miss", None))
+                self.assertEqual(find_text.call_count, 1)
+                self.assertEqual(find_text.call_args.args, (fv_mod.NO_STAMINA_KEYWORDS,))
+                self.assertIn("未确认入水", runtime.log.call_args.args[0])
+
     def test_reacquiring_a_missing_fish_does_not_fall_back_to_an_unrelated_target(self) -> None:
         original = FishShadow(640.0, 260.0, 500, 40.0, (620, 245, 40, 30), 130.0)
         distant = FishShadow(850.0, 300.0, 500, 40.0, (830, 285, 40, 30), 230.0)
@@ -1261,7 +1290,7 @@ class TestManualStopSummary(unittest.TestCase):
                 popup_state["active"] = True
             return res
 
-        def _dismiss(_rt, _frame=None):
+        def _dismiss(_rt, _frame=None, *, defer_monthly_card_with_skip=False):
             popup_state["dismissed"] += 1
             popup_state["active"] = False
             return (True, self.frame)

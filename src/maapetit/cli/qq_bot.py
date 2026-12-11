@@ -1347,7 +1347,7 @@ class QQBotRouter:
             return [text_segment("已重置当前会话的 Agent 上下文。" if existed else "当前没有待清空的会话上下文。")]
 
         if head in ("/agent", "/切换"):
-            return self._cmd_agent(target, rest)
+            return await self._cmd_agent(target, rest)
 
         if head in ("/doctor", "/自检"):
             return await self._cmd_doctor()
@@ -1407,8 +1407,10 @@ class QQBotRouter:
         ok, reply = await self.agent.ask(target.session_key, cleaned)
         return [text_segment(reply if ok else f"⚠️ {reply}")]
 
-    def _cmd_agent(self, target: ChatTarget, rest: str) -> list[dict[str, Any]]:
-        choice = rest.strip().lower()
+    async def _cmd_agent(self, target: ChatTarget, rest: str) -> list[dict[str, Any]]:
+        tokens = rest.strip().split(None, 1)
+        choice = tokens[0].lower() if tokens else ""
+        followup_prompt = tokens[1].strip() if len(tokens) > 1 else ""
         if not choice or choice == "status":
             resolved = resolve_agent_executable(self.cfg.agent.provider, self.cfg.agent.binary)
             wb_bin = discover_workbuddy_binary()
@@ -1420,7 +1422,7 @@ class QQBotRouter:
                             f"🤖 当前 Agent: {self.cfg.agent.provider} ({resolved or '未找到'})",
                             f"模型: {self.cfg.agent.model or '默认'} | 推理档位: {self.cfg.agent.effort or '默认'}",
                             f"可用引擎: antigravity({'✅' if agy_bin else '❌'}) / workbuddy({'✅' if wb_bin else '❌'})",
-                            "切换用法: /agent workbuddy 或 /agent antigravity",
+                            "用法: /agent workbuddy 或 /agent workbuddy <直接跟一句话指令>",
                         ]
                     )
                 )
@@ -1451,8 +1453,12 @@ class QQBotRouter:
         self.cfg.agent.provider = provider
         self.cfg.agent.binary = resolved if provider == "workbuddy" else default_bin
         self.cfg.agent.model = ""
+        if followup_prompt:
+            ok, reply = await self.agent.ask(target.session_key, followup_prompt)
+            prefix = f"[已切换至 {provider}]\n"
+            return [text_segment((prefix + reply) if ok else f"⚠️ {reply}")]
         self.agent.reset_session(target.session_key)
-        return [text_segment(f"✅ 已切换当前 Agent 为 {provider}（并已重置本聊天会话）。\n路径: {resolved}")]
+        return [text_segment(f"✅ 已切换当前 Agent 为 {provider}（并已重置该引擎会话）。\n路径: {resolved}")]
 
     async def _cmd_doctor(self) -> list[dict[str, Any]]:
         _, data = await self.cli.run(["doctor"])
@@ -1926,7 +1932,9 @@ class QQBotService:
         if not allowed or target is None:
             return
         self._log(f"recv [{target.session_key}] {text[:120]}")
-        is_nl = not text.startswith("/") or text.lower().startswith("/ai ")
+        low_text = text.lower()
+        is_agent_inline = (low_text.startswith("/agent ") or low_text.startswith("/切换 ")) and len(text.split(None, 2)) >= 3
+        is_nl = (not text.startswith("/")) or low_text.startswith("/ai ") or is_agent_inline
         ack_task: asyncio.Task[Any] | None = None
         if is_nl and self.cfg.agent.enabled:
             async def _delayed_ack() -> None:

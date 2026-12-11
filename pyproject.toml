@@ -13,6 +13,9 @@ dependencies = [
     "opencv-python==4.10.0.84",
 ]
 
+[project.scripts]
+maapetit-cli = "maapetit.cli:main"
+
 [dependency-groups]
 release = [
     "pillow>=11.0.0",

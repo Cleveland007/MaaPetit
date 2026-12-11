@@ -1,6 +1,6 @@
-# MaaPetit QQ 机器人 & Antigravity 桥接指南（Windows 优先 · 兼容 macOS）
+# MaaPetit for Agents — QQ 机器人 & 多引擎 Agent 桥接指南（Windows 优先 · 兼容 macOS）
 
-`maapetit-cli qq` 内置了一个**零第三方依赖（纯 Python 3.12+ 标准库）**的 OneBot v11 + Antigravity 桥接服务（面向 AI Agent 直接读取执行的极简安装接入清单见 [AGENT_SETUP_CLI_QQ.md](AGENT_SETUP_CLI_QQ.md)）：
+`maapetit-cli qq` 内置了一个**零第三方依赖（纯 Python 3.12+ 标准库）**的 OneBot v11 + 多引擎（Antigravity / WorkBuddy / Claude / Codex）桥接服务（面向 AI Agent 直接读取执行的极简安装接入清单见 [AGENT_SETUP_CLI_QQ.md](AGENT_SETUP_CLI_QQ.md)）：
 
 - **Windows 免配依赖**：直接使用 MaaPetit 运行包自带的 `python\python.exe` 即可启动，无需 `pip install`，无需 Docker / WSL2。
 - **双协议模式**：原生支持 OneBot v11 **正向 WebSocket**（连接 NapCat WS 服务端）与 **反向 WebSocket**（等待 NapCat 连入）。
@@ -103,9 +103,9 @@ scripts/maapetit-qq.sh serve
 | `/截图` / `/screenshot` | 截取当前游戏画面并以 `base64://` 图片发回 QQ |
 | `/渔获 [天数]` | 查看最近 N 天渔获统计（默认 1 天） |
 | `/cli <原始参数...>` | 透传执行任意 `maapetit-cli` 命令并返回格式化 JSON |
-| `/重置` / `/reset` | 清空当前聊天的 Agent 会话上下文 |
-| `/agent [antigravity\|workbuddy]` | 查看当前 Agent 引擎，或在 QQ 内实时切换 `antigravity` / `workbuddy`（自动探测本机 WorkBuddy CLI） |
-| 直接发自然语言 / `/ai <需求>` | 交由当前 Agent（Antigravity / WorkBuddy）核对真实任务能力并编排执行；不支持的功能自动按规范提示反馈作者 |
+| `/重置` / `/reset` | 清空当前引擎的会话上下文（各引擎会话互相隔离，且失效会话自动自愈重试） |
+| `/agent [antigravity\|workbuddy] [需求]` | 查看当前 Agent 引擎、实时切换引擎，或直接带一句需求在同条消息内切换并执行 |
+| 直接发自然语言 / `/ai <需求>` | 交由当前 Agent（Antigravity / WorkBuddy）结合实时预注入的 `interface.json` 任务目录核对能力并编排执行；回复自动清理 Markdown 符号；不支持的功能按规范提示反馈作者 |
 
 ### 自然语言触发样例
 

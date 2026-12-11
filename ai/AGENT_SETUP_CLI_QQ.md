@@ -1,5 +1,6 @@
-# MaaPetit CLI & Personal QQ Bot — Agent Setup Runbook
+# MaaPetit for Agents — CLI & Personal QQ Bot Agent Setup Runbook
 
+> **Project**: **MaaPetit for Agents** (Agent-first fork of `architect9331/MaaPetit`)
 > **Audience**: AI Coding Agents (Antigravity / WorkBuddy / Claude Code / Codex / OpenCode) onboarding a user's **Windows** (primary) or **macOS/Linux** machine to `maapetit-cli` and the built-in OneBot v11 + Agent QQ Bot bridge.
 > **Constraint**: Zero third-party Python dependencies (pure Python 3.12+ stdlib). Never commit `config/qq-bot.toml` or `.local/` (both are gitignored).
 
@@ -129,8 +130,8 @@ model = ""                    # Optional, e.g. "gemini-4-hydrogen-low" (or "auto
 | `/截图` | Returns game screenshot as `base64://` image (when game/host connected) |
 | `帮我打开游戏，领取每日奖励，然后开始钓鱼` | Antigravity verifies `tasks`, compiles multi-step `--plan`, runs `--check` (`plan_sha256`), and launches `--detach` when runtime is ready |
 | `暂停钓鱼，帮我把紫色品质以下的鱼做成时鱼汤卖掉` | Checks running jobs; detects unsupported steps (auto-select recipe / auto-sell) and replies with exact fallback: `功能还不支持，请反馈给作者，将在后续版本支持。` |
-| `/重置` | Resets per-chat Agent `conversation_id` |
-| `/agent workbuddy` / `/agent antigravity` | Live-switches QQ Bot backend between WorkBuddy and Antigravity without restarting |
+| `/重置` | Resets current provider's per-chat `conversation_id` (sessions are isolated per provider and auto-heal on stale IDs) |
+| `/agent workbuddy [prompt]` / `/agent antigravity [prompt]` | Live-switches QQ Bot backend between WorkBuddy and Antigravity without restarting; optionally executes `prompt` immediately in the same message |
 
 ---
 

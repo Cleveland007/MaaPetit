@@ -1,27 +1,59 @@
 <div align="center">
 
-<img src="resource/icon.png" alt="MaaPetit" width="220" height="220" />
+<img src="resource/icon.png" alt="MaaPetit for Agents" width="220" height="220" />
 
-# MaaPetit
+# MaaPetit for Agents
 
 **简体中文** · [English](README.en.md)
 
-一款《星布谷地》（Petit Planet）游戏小助手
+基于 [architect9331/MaaPetit](https://github.com/architect9331/MaaPetit) 的 **Agent-First Fork** —— 《星布谷地》（Petit Planet）游戏小助手 + AI Agent 无头 CLI + 个人 QQ 机器人
 
-[![版本](https://img.shields.io/github/v/release/architect9331/MaaPetit?include_prereleases&label=release&color=2f7d57)](https://github.com/architect9331/MaaPetit/releases)
-[![Stars](https://img.shields.io/github/stars/architect9331/MaaPetit?color=d6a24a)](https://github.com/architect9331/MaaPetit/stargazers)
-[![下载量](https://img.shields.io/github/downloads/architect9331/MaaPetit/total?color=4a9f76)](https://github.com/architect9331/MaaPetit/releases)
-[![平台](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-237483)](https://github.com/architect9331/MaaPetit/releases)
-[![QQ用户群](https://img.shields.io/badge/QQ用户群-1131051992%20%7C%201139251633%20%7C%201129074063-4c8bf5)](#交流与反馈)
+[![上游版本](https://img.shields.io/github/v/release/architect9331/MaaPetit?include_prereleases&label=upstream&color=2f7d57)](https://github.com/architect9331/MaaPetit/releases)
+[![平台](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64%20%7C%20macOS%20Dev-237483)](ai/AGENT_SETUP_CLI_QQ.md)
+[![Agents](https://img.shields.io/badge/Agents-Antigravity%20%7C%20WorkBuddy%20%7C%20Codex%20%7C%20OpenCode%20%7C%20Claude-4c8bf5)](ai/AGENT_SETUP_CLI_QQ.md)
 [![许可](https://img.shields.io/badge/license-AGPL--3.0--only-54665e)](LICENSE)
 
-基于图像识别与 MaaFramework 构建，覆盖《星布谷地》日常领奖、3D 自动寻路、多场景自动钓鱼、常驻探索辅助，以及农作物、花朵杂交、料理食谱、友邻、生物与星海六合一离线手册与规划工作台。
+在完整保留上游 MaaPetit 图像识别日常、3D 寻路、多场景自动钓鱼、自动做菜、常驻辅助与六合一离线规划工作台的基础上，本 Fork 额外提供 **Agent-First 无头编排 CLI（`maapetit-cli`）**、**5 大 AI Agent Skill 一键安装** 以及 **零外部依赖、Windows 优先且兼容 macOS 的个人 QQ 机器人桥接（OneBot v11 + Antigravity / WorkBuddy）**。
 
-Powered by [MaaFramework](https://github.com/MaaXYZ/MaaFramework) & [MXU](https://github.com/MistEO/MXU)
+Powered by [MaaFramework](https://github.com/MaaXYZ/MaaFramework) & [MXU](https://github.com/MistEO/MXU) · Forked from [architect9331/MaaPetit](https://github.com/architect9331/MaaPetit)
 
-[官网](https://maapetit.com) · [下载最新版](https://github.com/architect9331/MaaPetit/releases) · [文档中心](docs/zh-cn/README.md) · [使用手册](docs/zh-cn/manual/README.md) · [更新日志](CHANGELOG.md) · [开发文档](docs/zh-cn/develop/README.md)
+[Agent 一键接入指南](ai/AGENT_SETUP_CLI_QQ.md) · [无头 CLI 文档](ai/CLI.md) · [个人 QQ 机器人指南](ai/QQ_BOT.md) · [上游官网](https://maapetit.com) · [使用手册](docs/zh-cn/manual/README.md) · [更新日志](CHANGELOG.md)
 
 </div>
+
+## 🤖 Agent-First 扩展能力（本 Fork 新增）
+
+> 面向 AI Agent 直接读取并自动完成安装的极简手册见 **[ai/AGENT_SETUP_CLI_QQ.md](ai/AGENT_SETUP_CLI_QQ.md)**。
+
+### 1. 无头任务编排 CLI（`maapetit-cli`）
+- **严格单 JSON 契约**：所有命令在 `stdout` 输出 1 个 JSON 对象（`{"ok": true/false, ...}`），不改写 `config/mxu-MaaPetit.json`。
+- **预检与确定性哈希**：`run ... --check` 在不触碰游戏的前提下校验全部任务与参数并输出 `plan_sha256`；执行时可用 `--expect-sha256` 锁死计划。
+- **异步作业生命周期**：`--detach` 后台运行、`job status/wait/logs/cancel`（含无输出卡死检测 `--stall-after`）、`stop` 优雅释放按键、`screenshot --base64` 远程截屏、`--webhook` 结束主动回调。
+- **双后端支持**：既支持本地直驱 `maafw`，也支持 `--host http://127.0.0.1:12701` 连接 MaaPetit Rust 宿主（保留 Windows HDR 色调映射与鼠标钩子），并支持 macOS 远程连接局域网 Windows 宿主。
+- **5 大 Agent Skill 一键安装**：
+  ```cmd
+  :: Windows（macOS/Linux 用 PYTHONPATH=src python3 -m maapetit.cli）
+  scripts\maapetit-cli.cmd install all --global -H
+  scripts\maapetit-cli.cmd install doctor --global -H
+  ```
+  支持 **Antigravity (`agy`)**、**WorkBuddy (`codebuddy`)**、**Codex**、**OpenCode**、**Claude Code**。
+
+### 2. 个人 QQ 机器人（OneBot v11 + Antigravity / WorkBuddy）
+- **零第三方 Python 依赖**：纯 Python 3.12+ 标准库实现（内置 RFC 6455 正/反向 WebSocket + 异步 HTTP Webhook 接收端），Windows 直接复用运行包自带 `python\python.exe`，无需 `pip install`，无需 Docker / WSL2。
+- **双通道调度**：
+  - **快捷斜杠指令（0 延迟、不耗模型额度）**：`/帮助`、`/自检`、`/验证`（一键验证 5/5 CLI 契约）、`/任务`、`/预设`、`/窗口`、`/预检`、`/日常`、`/钓鱼 [分钟]`、`/状态`、`/日志`、`/停止`、`/截图`（`base64://` 回传）、`/渔获`、`/cli`。
+  - **自然语言多步编排**：在私聊直接发自然语言（如「帮我打开游戏，领取每日，并开始钓鱼任务」），自动基于真实 `interface.json` 任务目录核对能力、`--check` 预检并编排执行；遇到当前版本尚不支持的步骤（如自动选菜谱做时鱼汤、自动出售）绝不瞎跑，固定回复「功能还不支持，请反馈给作者，将在后续版本支持。」并提示可替代的半自动能力。
+- **QQ 内实时热切换 Agent 引擎**：支持 `/agent workbuddy`、`/agent antigravity`，或单条合并触发 `/agent workbuddy 帮我打开游戏，领取每日，并开始钓鱼任务`；按引擎隔离多轮会话、失效会话自动自愈重试、自动清理 QQ 气泡中的原始 Markdown 符号。
+- **Windows 快速启动**（详细步骤见 [ai/QQ_BOT.md](ai/QQ_BOT.md)）：
+  ```cmd
+  scripts\maapetit-qq.cmd init -H
+  scripts\maapetit-qq.cmd doctor -H
+  scripts\maapetit-qq.cmd test-message "/验证" -H
+  scripts\maapetit-qq.cmd serve
+  ```
+  *(注：运行 Agent 与桥接的机器**不需要**打开桌面 QQ 客户端；Windows 用原生 `NapCat.Shell`，macOS 开发测试可用 `docker compose -f scripts/docker-compose.napcat.yml up -d`。)*
+
+---
 
 ## 下载与安装
 

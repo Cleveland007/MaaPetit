@@ -1,27 +1,35 @@
 <div align="center">
 
-<img src="resource/icon.png" alt="MaaPetit" width="220" height="220" />
+<img src="resource/icon.png" alt="MaaPetit for Agents" width="220" height="220" />
 
-# MaaPetit
+# MaaPetit for Agents
 
 [简体中文](README.md) · **English**
 
-✨ An automation & companion assistant for *Petit Planet* (《星布谷地》) ✨
+✨ Agent-First Fork of [architect9331/MaaPetit](https://github.com/architect9331/MaaPetit) — Headless CLI, 5-Agent Skill Installer & Personal QQ Bot for *Petit Planet* (《星布谷地》) ✨
 
-[![Release](https://img.shields.io/github/v/release/architect9331/MaaPetit?include_prereleases&label=release&color=2f7d57)](https://github.com/architect9331/MaaPetit/releases)
-[![Stars](https://img.shields.io/github/stars/architect9331/MaaPetit?color=d6a24a)](https://github.com/architect9331/MaaPetit/stargazers)
-[![Downloads](https://img.shields.io/github/downloads/architect9331/MaaPetit/total?color=4a9f76)](https://github.com/architect9331/MaaPetit/releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-237483)](https://github.com/architect9331/MaaPetit/releases)
-[![QQ Group](https://img.shields.io/badge/QQ%20Group-1131051992%20%7C%201139251633%20%7C%201129074063-4c8bf5)](#community--feedback)
+[![Upstream](https://img.shields.io/github/v/release/architect9331/MaaPetit?include_prereleases&label=upstream&color=2f7d57)](https://github.com/architect9331/MaaPetit/releases)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64%20%7C%20macOS%20Dev-237483)](ai/AGENT_SETUP_CLI_QQ.md)
+[![Agents](https://img.shields.io/badge/Agents-Antigravity%20%7C%20WorkBuddy%20%7C%20Codex%20%7C%20OpenCode%20%7C%20Claude-4c8bf5)](ai/AGENT_SETUP_CLI_QQ.md)
 [![License](https://img.shields.io/badge/license-AGPL--3.0--only-54665e)](LICENSE)
 
-Built on MaaFramework and local vision models for *Petit Planet*: daily reward claims, 3D beacon navigation, multi-scenario auto-fishing, safe auto-cooking, 12 resident exploration helpers, Windows HDR tone-mapped capture, and a six-in-one offline handbook & planning suite covering crops & compost, flower hybridizing, cooking recipes, neighbors, creatures, and Starsea islands.
+Retains all upstream MaaPetit capabilities while adding an **Agent-First headless CLI (`maapetit-cli`)**, **one-command Skill installer for 5 AI coding agents**, and a **zero-dependency, Windows-first OneBot v11 personal QQ Bot bridge** powered by **Antigravity** and **WorkBuddy**.
 
-Powered by [MaaFramework](https://github.com/MaaXYZ/MaaFramework) & [MXU](https://github.com/MistEO/MXU)
+Powered by [MaaFramework](https://github.com/MaaXYZ/MaaFramework) & [MXU](https://github.com/MistEO/MXU) · Forked from [architect9331/MaaPetit](https://github.com/architect9331/MaaPetit)
 
-[Website](https://maapetit.com) · [Download Latest](https://github.com/architect9331/MaaPetit/releases) · [Documentation](docs/en-us/README.md) · [User Manual](docs/en-us/manual/README.md) · [Changelog](CHANGELOG.md) · [Build Guide](docs/en-us/develop/build.md)
+[Agent Setup Runbook](ai/AGENT_SETUP_CLI_QQ.md) · [CLI Guide](ai/CLI.md) · [QQ Bot Guide](ai/QQ_BOT.md) · [Upstream Website](https://maapetit.com) · [Documentation](docs/en-us/README.md) · [Changelog](CHANGELOG.md)
 
 </div>
+
+## 🤖 Agent-First Extensions (This Fork)
+
+> Hand **[ai/AGENT_SETUP_CLI_QQ.md](ai/AGENT_SETUP_CLI_QQ.md)** directly to any AI coding agent to install the CLI and bring up the personal QQ Bot end-to-end.
+
+- **Headless `maapetit-cli` (`ai/CLI.md`)**: Strict single-JSON stdout contract, ephemeral `--opt` / `--plan` pre-check (`--check` + `plan_sha256`), detached job supervision (`job status/wait/logs/cancel`, `--stall-after`, graceful `stop`), `screenshot --base64`, `--webhook` callbacks, and dual local `maafw` / `--host http://127.0.0.1:12701` backends.
+- **5-Agent Skill Installer**: `scripts\maapetit-cli.cmd install all --global -H` installs and verifies `SKILL.md` for **Antigravity (`agy`)**, **WorkBuddy (`codebuddy`)**, **Codex**, **OpenCode**, and **Claude Code**.
+- **Personal QQ Bot (`ai/QQ_BOT.md`)**: Pure Python 3.12+ stdlib OneBot v11 forward/reverse WebSocket + async HTTP Webhook server (no third-party `pip` packages, runs directly on MaaPetit's bundled Windows `python\python.exe`, works with native `NapCat.Shell` on Windows and Docker on macOS/Linux). Supports instant slash commands (`/验证`, `/日常`, `/钓鱼`, `/状态`, `/停止`, `/截图`), natural-language orchestration with strict unsupported-feature fallback, live engine switching (`/agent workbuddy [prompt]` / `/agent antigravity [prompt]`), per-provider session isolation with stale-session auto-retry, and QQ-friendly plain-text formatting.
+
+---
 
 ## Download & Installation
 

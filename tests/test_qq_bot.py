@@ -337,6 +337,9 @@ class QQBotRouterAndAgentBridgeTests(unittest.IsolatedAsyncioTestCase):
                         "conv = 'conv-new-001'",
                         "if '-r' in args:",
                         "    conv = args[args.index('-r') + 1]",
+                        "    if conv == 'stale-conv-id':",
+                        "        print(json.dumps({'status': 'ERROR', 'error': 'conversation \"stale-conv-id\" not found'}))",
+                        "        sys.exit(1)",
                         "prompt = args[args.index('-p') + 1] if '-p' in args else ''",
                         "print(json.dumps({'result': f'ECHO({conv}): {prompt[-20:]}', 'conversation_id': conv}, ensure_ascii=False))",
                     ]
@@ -369,6 +372,12 @@ class QQBotRouterAndAgentBridgeTests(unittest.IsolatedAsyncioTestCase):
             # Reset clears persisted conversation
             self.assertTrue(bridge.reset_session("private:100"))
             self.assertFalse(bridge.reset_session("private:100"))
+
+            # Stale session ID auto-heals by dropping and retrying fresh
+            bridge._sessions["antigravity:private:100"] = "stale-conv-id"
+            ok_heal, reply_heal = await bridge.ask("private:100", "重试恢复")
+            self.assertTrue(ok_heal)
+            self.assertIn("conv-new-001", reply_heal)
 
             # Auth prompt must fast-fail without waiting 30s!
             ok_auth, reply_auth = await bridge.ask("private:100", "NEED_AUTH")

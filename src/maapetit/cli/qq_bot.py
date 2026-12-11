@@ -996,8 +996,13 @@ class AgentBridge:
         except OSError:
             pass
 
+    def _provider_session_key(self, session_key: str) -> str:
+        return f"{self.cfg.agent.provider}:{session_key}"
+
     def reset_session(self, session_key: str) -> bool:
-        existed = session_key in self._sessions
+        pkey = self._provider_session_key(session_key)
+        existed = (pkey in self._sessions) or (session_key in self._sessions)
+        self._sessions.pop(pkey, None)
         self._sessions.pop(session_key, None)
         self._save_sessions()
         return existed
@@ -1072,7 +1077,19 @@ class AgentBridge:
 
         lock = self._locks.setdefault(session_key, asyncio.Lock())
         async with lock:
-            conv_id = self._sessions.get(session_key) if self.cfg.agent.persist_sessions else None
+            pkey = self._provider_session_key(session_key)
+            conv_id = self._sessions.get(pkey) if self.cfg.agent.persist_sessions else None
+            ok, reply, new_conv_id, stale_session = await self._run_turn(resolved, user_text, conv_id)
+            if not ok and conv_id and stale_session:
+                self._sessions.pop(pkey, None)
+                self._save_sessions()
+                ok, reply, new_conv_id, _ = await self._run_turn(resolved, user_text, None)
+            if new_conv_id and self.cfg.agent.persist_sessions:
+                self._sessions[pkey] = new_conv_id
+                self._save_sessions()
+            return ok, reply
+
+    async def _run_turn(self, resolved: str, user_text: str, conv_id: str | None) -> tuple[bool, str, str | None, bool]:
             prompt = user_text
             if not conv_id and self.cfg.agent.preamble.strip():
                 catalog_hint = build_compact_task_catalog_hint(self.root)
@@ -1149,7 +1166,9 @@ class AgentBridge:
                     await asyncio.gather(t_out, t_err, return_exceptions=True)
                     return (
                         False,
-                        f"Agent (`{self.cfg.agent.binary}`) 尚未完成登录认证，请先在本机终端运行 `{self.cfg.agent.binary}` 完成登录后再试。",
+                        f"Agent (`{bin_label}`) 尚未完成登录认证，请先在本机终端运行 `{bin_label}` 完成登录后再试。",
+                        None,
+                        False,
                     )
                 if not done:
                     try:
@@ -1158,7 +1177,7 @@ class AgentBridge:
                     except Exception:
                         pass
                     await asyncio.gather(t_out, t_err, return_exceptions=True)
-                    return False, f"Agent 调用超时（>{self.cfg.agent.timeout_s:.0f}s），请重试或发 /重置 清空上下文。"
+                    return False, f"Agent 调用超时（>{self.cfg.agent.timeout_s:.0f}s），请重试或发 /重置 清空上下文。", None, False
                 await asyncio.gather(t_out, t_err, return_exceptions=True)
             finally:
                 for task in (t_out, t_err, t_wait, t_auth):
@@ -1171,21 +1190,26 @@ class AgentBridge:
             if any(marker in combined_lower for marker in _AUTH_PROMPT_MARKERS):
                 return (
                     False,
-                    f"Agent (`{self.cfg.agent.binary}`) 尚未完成登录认证，请先在本机终端运行 `{self.cfg.agent.binary}` 完成登录后再试。",
+                    f"Agent (`{bin_label}`) 尚未完成登录认证，请先在本机终端运行 `{bin_label}` 完成登录后再试。",
+                    None,
+                    False,
                 )
 
             reply, new_conv_id = parse_agent_output(stdout_text, stderr_text)
-            if new_conv_id and self.cfg.agent.persist_sessions:
-                self._sessions[session_key] = new_conv_id
-                self._save_sessions()
-
             elapsed = time.monotonic() - t_start
             sys.stderr.write(f"[maapetit-qq] {bin_label} finished in {elapsed:.1f}s (code={proc.returncode})\n")
             sys.stderr.flush()
             if proc.returncode != 0:
+                stale = bool(
+                    conv_id
+                    and any(
+                        m in combined_lower
+                        for m in ("not found", "no conversation", "invalid session", "unknown session")
+                    )
+                )
                 detail = reply or stderr_text.strip() or f"exit code {proc.returncode}"
-                return False, f"Agent 执行失败（code={proc.returncode}）：\n{detail[:1500]}"
-            return True, clean_markdown_for_qq(reply) or "（Agent 返回空内容）"
+                return False, f"Agent 执行失败（code={proc.returncode}）：\n{detail[:1500]}", None, stale
+            return True, clean_markdown_for_qq(reply) or "（Agent 返回空内容）", new_conv_id, False
 
 
 # ---------------------------------------------------------------------------

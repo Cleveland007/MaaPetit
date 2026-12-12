@@ -115,6 +115,28 @@
         }
       ]
     },
+    "AutoCook_Recipe": {
+      "type": "input",
+      "label": "$option.AutoCook_Recipe.label",
+      "description": "$option.AutoCook_Recipe.description",
+      "inputs": [
+        {
+          "name": "recipe",
+          "label": "$option.AutoCook_Recipe.input.recipe.label",
+          "description": "$option.AutoCook_Recipe.input.recipe.description",
+          "default": "",
+          "placeholder": "时鱼汤 / 鱼汤（留空使用当前已选菜谱）",
+          "pipeline_type": "string"
+        }
+      ],
+      "pipeline_override": {
+        "MaaPetit_AutoCook": {
+          "custom_action_param": {
+            "recipe": "{recipe}"
+          }
+        }
+      }
+    },
     "ShopBuy_Items": {
       "type": "checkbox",
       "label": "$option.ShopBuy_Items.label",
@@ -440,6 +462,7 @@
         "petit_linux_portal"
       ],
       "option": [
+        "AutoCook_Recipe",
         "AutoCook_MaxQuality",
         "AutoCook_MaxRounds"
       ]

@@ -326,6 +326,22 @@ def create_default_option_value(definition: dict[str, Any]) -> dict[str, Any]:
     return {"type": "select", "caseName": default_case}
 
 
+# Canonical cooking recipe aliases normalized deterministically at CLI compile time.
+COOKING_RECIPE_ALIASES: dict[str, str] = {
+    "鱼汤": "时鱼汤",
+    "fish soup": "时鱼汤",
+    "fish_soup": "时鱼汤",
+    "fishsoup": "时鱼汤",
+}
+
+
+def resolve_cooking_recipe_alias(name: str) -> str:
+    raw = str(name or "").strip()
+    if not raw:
+        return ""
+    return COOKING_RECIPE_ALIASES.get(raw.casefold(), COOKING_RECIPE_ALIASES.get(raw, raw))
+
+
 def normalize_option_value(key: str, definition: dict[str, Any], raw_value: Any) -> dict[str, Any]:
     """Accept plain JSON, CLI strings, or MXU stored OptionValue dicts and validate strictly."""
     kind = definition.get("type", "select")
@@ -412,6 +428,8 @@ def normalize_option_value(key: str, definition: dict[str, Any], raw_value: Any)
                     code="invalid_option",
                 )
             cleaned = str(field_val).strip()
+            if key == "AutoCook_Recipe" and field_name == "recipe":
+                cleaned = resolve_cooking_recipe_alias(cleaned)
             pattern = allowed[field_name].get("verify")
             if pattern and (cleaned or min_filled <= 0) and not re.search(pattern, cleaned):
                 msg = allowed[field_name].get("pattern_msg") or pattern

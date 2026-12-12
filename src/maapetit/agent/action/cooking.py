@@ -26,8 +26,14 @@ from maapetit.agent.cooking_vision import (
     CookingSkipController,
     CookingVision,
     DEFAULT_COOK_MAX_QUALITY,
+    RECIPE_DETAIL_TITLE_ROI,
+    RECIPE_GRID_SWIPE_UP,
+    RECIPE_GRID_XS,
+    RECIPE_GRID_YS,
+    RECIPE_UNMASTERED_KEYWORDS,
     SAFE_CONTINUE_CLICK,
     normalize_cook_max_quality,
+    resolve_cooking_recipe_name,
 )
 from maapetit.agent.daily.runtime import Runtime
 from maapetit.agent.registration import agent_action
@@ -106,12 +112,73 @@ def _dismiss_hq_warning(
         runtime.click(still_open.cancel_point[0], still_open.cancel_point[1], post_delay=0.35)
 
 
+def select_cooking_recipe(
+    runtime: Runtime,
+    recipe_name: str,
+    *,
+    max_scroll_pages: int = 3,
+) -> tuple[bool, str, str]:
+    """Select a mastered recipe by name/alias on the open cooking screen.
+
+    Fails closed (`recipe_unmastered`) if the target recipe shows `待掌握` (never cooked yet).
+    Returns `(ok, resolved_name, reason)`.
+    """
+    resolved = resolve_cooking_recipe_name(recipe_name)
+    if not resolved:
+        return (True, "", "")
+
+    def _matches_detail(frame) -> bool:
+        return runtime.find_text(resolved, roi=RECIPE_DETAIL_TITLE_ROI, frame=frame) is not None
+
+    def _card_is_unmastered(frame, cx: int, cy: int) -> bool:
+        badge_roi = (max(0, cx - 64), min(670, cy + 20), 128, 56)
+        if runtime.find_text(RECIPE_UNMASTERED_KEYWORDS, roi=badge_roi, frame=frame) is not None:
+            return True
+        return runtime.find_text(RECIPE_UNMASTERED_KEYWORDS, roi=(450, 225, 235, 95), frame=frame) is not None
+
+    # 1. Check if the target recipe is already selected in the detail panel.
+    cur_frame = runtime.capture()
+    if _matches_detail(cur_frame):
+        if runtime.find_text(RECIPE_UNMASTERED_KEYWORDS, roi=(450, 225, 235, 95), frame=cur_frame) is not None:
+            runtime.log(f"菜谱「{resolved}」尚未掌握（待掌握），未做过的料理不支持自动制作，已停止。")
+            return (False, resolved, "recipe_unmastered")
+        return (True, resolved, "already_selected")
+
+    # 2. Scan the 3x4 recipe card grid (with optional scrolling for later pages).
+    for page in range(max(0, int(max_scroll_pages)) + 1):
+        if runtime.stopped:
+            return (False, resolved, "stopped")
+        for ry in RECIPE_GRID_YS:
+            for rx in RECIPE_GRID_XS:
+                if runtime.stopped:
+                    return (False, resolved, "stopped")
+                runtime.click(rx, ry, post_delay=0.32)
+                check = runtime.capture()
+                if _matches_detail(check):
+                    if _card_is_unmastered(check, rx, ry):
+                        runtime.log(f"菜谱「{resolved}」尚未掌握（待掌握），未做过的料理不支持自动制作，已停止。")
+                        return (False, resolved, "recipe_unmastered")
+                    runtime.log(f"已自动选中菜谱「{resolved}」。")
+                    return (True, resolved, "selected")
+        if page < max_scroll_pages:
+            swipe_fn = getattr(runtime, "swipe", None)
+            if callable(swipe_fn):
+                x1, y1, x2, y2 = RECIPE_GRID_SWIPE_UP
+                swipe_fn(x1, y1, x2, y2, duration_ms=350, post_delay=0.45)
+            else:
+                break
+
+    runtime.log(f"未在菜谱列表中找到「{resolved}」（可能未解锁或不在当前页签），自动做菜已停止。")
+    return (False, resolved, "recipe_not_found")
+
+
 def run_auto_cook_loop(
     runtime: Runtime,
     vision: CookingVision,
     *,
     max_rounds: int = 0,
     max_quality: str = DEFAULT_COOK_MAX_QUALITY,
+    recipe: str = "",
     settle_sec: float = POST_RETURN_SETTLE_SEC,
     double_check_sec: float = DOUBLE_CHECK_INTERVAL_SEC,
     poll_sec: float = POST_CLICK_POLL_INTERVAL_SEC,
@@ -129,6 +196,7 @@ def run_auto_cook_loop(
 
     tier = normalize_cook_max_quality(max_quality)
     allow_hq_modal = tier in ("purple", "gold")
+    resolved_recipe = resolve_cooking_recipe_name(recipe)
 
     rounds = 0
     hq_cancels = 0
@@ -136,6 +204,7 @@ def run_auto_cook_loop(
     esc_presses = 0
     stop_reason = ""
     limit_desc = f"上限 {max_rounds} 轮" if max_rounds > 0 else "不限轮数"
+    recipe_desc = f"菜谱：{resolved_recipe}；" if resolved_recipe else ""
     if tier == "white":
         quality_desc = "品质范围：仅白色（普通）（仅普通放行，遇蓝/紫/金槽位或高品质弹窗自动取消并停机）"
     elif tier == "blue":
@@ -144,7 +213,12 @@ def run_auto_cook_loop(
         quality_desc = "品质范围：紫色及以下（普通/蓝/紫色放行并自动确认高品质弹窗，遇金色槽位停机）"
     else:
         quality_desc = "品质范围：金色及以下（全部品质放行并自动确认高品质弹窗）"
-    runtime.log(f"自动做菜已启动（{limit_desc}；{quality_desc}）。")
+    runtime.log(f"自动做菜已启动（{recipe_desc}{limit_desc}；{quality_desc}）。")
+
+    if resolved_recipe:
+        ok_sel, _, sel_reason = select_cooking_recipe(runtime, resolved_recipe)
+        if not ok_sel:
+            return AutoCookResult(False, 0, sel_reason, 0, 0)
 
     # Wait briefly for the cooking screen (or clear a leftover cutscene/reward if started mid-cook).
     start_deadline = task_time.monotonic() + max(0.2, start_wait_sec)
@@ -520,6 +594,7 @@ class AutoCookAction(CustomAction):
         params = parse_custom_param(getattr(argv, "custom_action_param", None), "自动做菜参数")
         max_rounds = max(0, int(params.get("max_rounds", 0) or 0))
         max_quality = normalize_cook_max_quality(params.get("max_quality", DEFAULT_COOK_MAX_QUALITY))
+        recipe = resolve_cooking_recipe_name(params.get("recipe", ""))
         runtime = Runtime(context)
         vision = CookingVision()
         result = run_auto_cook_loop(
@@ -527,6 +602,7 @@ class AutoCookAction(CustomAction):
             vision,
             max_rounds=max_rounds,
             max_quality=max_quality,
+            recipe=recipe,
         )
 
         from maapetit.agent.telemetry import record_task_metrics

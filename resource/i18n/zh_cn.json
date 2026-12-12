@@ -59,7 +59,7 @@
   "task.fishing_bazaar_bridge.label": "星空街市绕桥自动钓鱼",
   "task.fishing_bazaar_bridge.description": "站在星空街市拱桥入口或任一桥角石沿附近启动：自动切换鱼竿并压低至最低俯视视角，保留部分桥面作参照按 H 形在四个桥角点位反复巡航；针对街市运河专属识鱼并精准落点抛竿，自动收线防断线，过桥后自动掉头回正持续循环。",
   "task.auto_cook.label": "自动做菜",
-  "task.auto_cook.description": "在灶台打开烹饪界面并选好目标菜谱后启动：不触碰数量条、即使不足 5 份也会继续制作，自动跳过过场动画与结算页；支持按需选择食材品质范围（仅白色（普通）、蓝色及以下、紫色及以下、金色及以下），每轮开火前双帧校验右侧槽位底色，超出范围自动停机，并在允许紫/金时自动确认高品质弹窗。",
+  "task.auto_cook.description": "批量自动烹饪任务：支持通过 AutoCook_Recipe 指定目标菜谱名（含别名如「鱼汤」→「时鱼汤」，未掌握/待掌握则直接报错停机）或留空沿用当前已选菜谱；可与便携厨具任务（portable_appliance_deploy / portable_appliance_stow）串联实现全自动取灶→选菜→做菜→收灶；不触碰数量条、自动跳过动画与结算页，并按所选食材品质范围（white/blue/purple/gold）在开火前双帧校验槽位底色。",
   "task.coastal_patrol_test.label": "海岸巡逻跑图测试（不钓鱼）",
   "task.coastal_patrol_test.description": "开发者调试任务：复用海岸巡逻自动钓鱼的完整循岸、奔跑、绕障、平滑掉头与偏航返海逻辑，但不切钓竿、不扫描鱼影、不抛竿也不计入渔获统计，专门用于测试各类地形的绕海稳定性。",
   "task.pier_bypass_test.label": "木码头往返绕行测试（不钓鱼）",

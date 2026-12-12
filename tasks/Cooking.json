@@ -271,9 +271,160 @@
           }
         }
       }
+    },
+    "PortableAppliance_Target": {
+      "type": "select",
+      "label": "$option.PortableAppliance_Target.label",
+      "description": "$option.PortableAppliance_Target.description",
+      "default_case": "cooking_station",
+      "cases": [
+        {
+          "name": "cooking_station",
+          "label": "$option.PortableAppliance_Target.case.cooking_station",
+          "pipeline_override": {
+            "MaaPetit_PortableAppliance_Deploy": {
+              "custom_action_param": {
+                "target": "cooking_station"
+              }
+            }
+          }
+        },
+        {
+          "name": "pot",
+          "label": "$option.PortableAppliance_Target.case.pot",
+          "pipeline_override": {
+            "MaaPetit_PortableAppliance_Deploy": {
+              "custom_action_param": {
+                "target": "pot"
+              }
+            }
+          }
+        },
+        {
+          "name": "oven",
+          "label": "$option.PortableAppliance_Target.case.oven",
+          "pipeline_override": {
+            "MaaPetit_PortableAppliance_Deploy": {
+              "custom_action_param": {
+                "target": "oven"
+              }
+            }
+          }
+        },
+        {
+          "name": "juicer",
+          "label": "$option.PortableAppliance_Target.case.juicer",
+          "pipeline_override": {
+            "MaaPetit_PortableAppliance_Deploy": {
+              "custom_action_param": {
+                "target": "juicer"
+              }
+            }
+          }
+        },
+        {
+          "name": "any",
+          "label": "$option.PortableAppliance_Target.case.any",
+          "pipeline_override": {
+            "MaaPetit_PortableAppliance_Deploy": {
+              "custom_action_param": {
+                "target": "any"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "PortableAppliance_OpenUI": {
+      "type": "switch",
+      "label": "$option.PortableAppliance_OpenUI.label",
+      "description": "$option.PortableAppliance_OpenUI.description",
+      "default_case": "yes",
+      "cases": [
+        {
+          "name": "yes",
+          "label": "$option.PortableAppliance_OpenUI.case.yes",
+          "pipeline_override": {
+            "MaaPetit_PortableAppliance_Deploy": {
+              "custom_action_param": {
+                "open_ui": true
+              }
+            }
+          }
+        },
+        {
+          "name": "no",
+          "label": "$option.PortableAppliance_OpenUI.case.no",
+          "pipeline_override": {
+            "MaaPetit_PortableAppliance_Deploy": {
+              "custom_action_param": {
+                "open_ui": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "PortableAppliance_CustomName": {
+      "type": "input",
+      "label": "$option.PortableAppliance_CustomName.label",
+      "description": "$option.PortableAppliance_CustomName.description",
+      "inputs": [
+        {
+          "name": "custom_name",
+          "label": "$option.PortableAppliance_CustomName.input.custom_name.label",
+          "description": "$option.PortableAppliance_CustomName.input.custom_name.description",
+          "default": "",
+          "placeholder": "烹饪台 / 煮锅 / 烤箱 / 榨汁机",
+          "pipeline_type": "string"
+        }
+      ],
+      "pipeline_override": {
+        "MaaPetit_PortableAppliance_Deploy": {
+          "custom_action_param": {
+            "custom_name": "{custom_name}"
+          }
+        }
+      }
     }
   },
   "task": [
+    {
+      "name": "portable_appliance_deploy",
+      "label": "$task.portable_appliance_deploy.label",
+      "description": "$task.portable_appliance_deploy.description",
+      "group": [
+        "periodic"
+      ],
+      "default_check": false,
+      "entry": "MaaPetit_PortableAppliance_Deploy",
+      "controller": [
+        "petit_windows",
+        "petit_linux_gamescope",
+        "petit_linux_portal"
+      ],
+      "option": [
+        "PortableAppliance_Target",
+        "PortableAppliance_OpenUI",
+        "PortableAppliance_CustomName"
+      ]
+    },
+    {
+      "name": "portable_appliance_stow",
+      "label": "$task.portable_appliance_stow.label",
+      "description": "$task.portable_appliance_stow.description",
+      "group": [
+        "periodic"
+      ],
+      "default_check": false,
+      "entry": "MaaPetit_PortableAppliance_Stow",
+      "controller": [
+        "petit_windows",
+        "petit_linux_gamescope",
+        "petit_linux_portal"
+      ],
+      "option": []
+    },
     {
       "name": "auto_cook",
       "label": "$task.auto_cook.label",

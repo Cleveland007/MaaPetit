@@ -162,6 +162,8 @@ def _import_all_agent_modules() -> None:
     import maapetit.agent.action.exploration  # noqa: F401
     import maapetit.agent.action.fishing  # noqa: F401
     import maapetit.agent.action.game_key  # noqa: F401
+    import maapetit.agent.action.portable_appliance  # noqa: F401
+    import maapetit.agent.action.shop_bulk_buy  # noqa: F401
     import maapetit.agent.action.start_game  # noqa: F401
     import maapetit.agent.recognition.ui_template  # noqa: F401
 
@@ -878,7 +880,7 @@ class RemoteHostBackend:
             ctrl_payload = self._build_controller_payload(interface, ctrl, hwnd_val)
             self._request("POST", f"/api/maa/instances/{encoded_id}/connect", ctrl_payload)
         if not inst_state.get("resource_loaded"):
-            res_paths = [str((root / "resource").resolve())]
+            res_paths = ["./resource"]
             self._request("POST", f"/api/maa/instances/{encoded_id}/resource/load", {"paths": res_paths})
 
         tasks_payload: list[dict[str, Any]] = []

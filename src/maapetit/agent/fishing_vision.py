@@ -2658,10 +2658,10 @@ def _matches_blocking_overlay_texts(texts: Iterable[str]) -> str | None:
         return "monthly_card"
     if any(bad in joined for bad in BLOCKING_OVERLAY_FORBID_KEYWORDS):
         return None
-    if any(kw in joined for kw in ("种星月卡", "每日福利")):
+    if any(kw in joined for kw in ("种星月卡", "每日福利", "新的一天", "每日签到", "月卡")):
         return "monthly_card"
     if any(kw in joined for kw in BLOCKING_OVERLAY_PROMPT_KEYWORDS) or any(
-        kw in joined for kw in ("获得物品", "恭喜获得")
+        kw in joined for kw in ("获得物品", "恭喜获得", "点击空白处关闭", "点击空白处继续", "点击屏幕继续")
     ):
         return "reward_overlay"
     english_lines = [normalize_english_ocr_text(line) for line in lines]
@@ -2886,7 +2886,7 @@ def dismiss_fishing_blocking_popup(
     runtime,
     frame: np.ndarray | None = None,
     *,
-    max_steps: int = 6,
+    max_steps: int = 10,
     defer_monthly_card_with_skip: bool = False,
 ) -> tuple[bool, np.ndarray | None]:
     """Safely claim/dismiss daily-reset monthly card, item-reward, friend-summary, overeat, phone-menu, quick-food, or feature-guide popups.
@@ -2906,6 +2906,7 @@ def dismiss_fishing_blocking_popup(
     guide_hint_logged = False
     prev_overlay_kind: str | None = None
     same_overlay_attempts = 0
+    chained_wakeup_waited = False
     steps = max(1, int(max_steps))
     for step in range(steps):
         if getattr(runtime, "stopped", False) or curr is None:
@@ -2963,6 +2964,18 @@ def dismiss_fishing_blocking_popup(
             ):
                 guide_hint_logged = True
                 runtime.log("检测到疑似功能引导弹窗，但未识别到安全的确认按钮文字，暂不点击。", detail=True)
+            # After dismissing a monthly-card / daily-reset reward popup, allow one brief settle re-check
+            # so stacked next-day popups (card flip -> item obtained -> blank dismiss) don't slip through mid-fade.
+            if (
+                dismissed_any
+                and prev_overlay_kind in ("monthly_card", "reward_overlay")
+                and not chained_wakeup_waited
+                and step + 1 < steps
+            ):
+                chained_wakeup_waited = True
+                runtime.sleep(0.65)
+                curr = runtime.capture()
+                continue
             break
 
         if kind == "guide_confirm":
@@ -3060,18 +3073,25 @@ def dismiss_fishing_blocking_popup(
             same_overlay_attempts = 0
 
         if same_overlay_attempts == 0:
-            _click_blocking_point(runtime, BLOCKING_DISMISS_POINT, post_delay=0.75, hold_alt=False)
+            _click_blocking_point(runtime, BLOCKING_DISMISS_POINT, post_delay=0.55, hold_alt=False)
+            # Monthly-card / daily-reset popups often need a follow-up wakeup tap to advance card flip / reward fade.
+            if kind == "monthly_card" and not getattr(runtime, "stopped", False):
+                followup_xy = prompt_click_xy if prompt_click_xy is not None else BLOCKING_DISMISS_ALT_POINTS[0]
+                _click_blocking_point(runtime, followup_xy, post_delay=0.65, hold_alt=True)
         elif same_overlay_attempts == 1:
             # First click didn't dismiss (e.g. locked cursor or non-clickable margin): unlock with Alt and click prompt/lower-center.
             target_xy = prompt_click_xy if prompt_click_xy is not None else BLOCKING_DISMISS_ALT_POINTS[0]
-            _click_blocking_point(runtime, target_xy, post_delay=0.75, hold_alt=True)
+            _click_blocking_point(runtime, target_xy, post_delay=0.65, hold_alt=True)
+            if kind in ("monthly_card", "reward_overlay") and not getattr(runtime, "stopped", False):
+                _click_blocking_point(runtime, BLOCKING_DISMISS_POINT, post_delay=0.65, hold_alt=True)
         else:
             alt_idx = min(same_overlay_attempts - 1, len(BLOCKING_DISMISS_ALT_POINTS) - 1)
-            _click_blocking_point(runtime, BLOCKING_DISMISS_ALT_POINTS[alt_idx], post_delay=0.75, hold_alt=True)
+            _click_blocking_point(runtime, BLOCKING_DISMISS_ALT_POINTS[alt_idx], post_delay=0.65, hold_alt=True)
 
         dismissed_any = True
-        label = "种星月卡每日福利弹窗" if kind == "monthly_card" else "获得物品/提示弹窗"
-        runtime.log(f"检测到{label}遮挡画面，已自动点击领取/关闭并继续挂机。", detail=True)
+        chained_wakeup_waited = False
+        label = "种星月卡/次日福利弹窗" if kind == "monthly_card" else "获得物品/提示弹窗"
+        runtime.log(f"检测到{label}遮挡画面，已自动多次点击唤醒并关闭继续挂机。", detail=True)
         curr = runtime.capture()
     return (dismissed_any, curr)
 

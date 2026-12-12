@@ -190,7 +190,16 @@ def spawn_detached_job(
         if str(src_dir) not in parts:
             env["PYTHONPATH"] = os.pathsep.join([str(src_dir), *parts])
 
-    cmd = [sys.executable, "-u", "-m", "maapetit.cli", "_worker", str(jdir)]
+    if src_dir.is_dir():
+        # Windows embeddable python (python312._pth) ignores PYTHONPATH; inject src explicitly.
+        boot = (
+            "import os,sys; "
+            "sys.path.insert(0, os.path.join(os.environ['MAAPETIT_ROOT'], 'src')); "
+            "from maapetit.cli.main import main; raise SystemExit(main())"
+        )
+        cmd = [sys.executable, "-u", "-c", boot, "_worker", str(jdir)]
+    else:
+        cmd = [sys.executable, "-u", "-m", "maapetit.cli", "_worker", str(jdir)]
     popen_kwargs: dict[str, Any] = {
         "cwd": str(root),
         "env": env,

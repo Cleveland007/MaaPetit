@@ -13,7 +13,7 @@ if "%~1"=="" (
 
 if exist "%MAAPETIT_ROOT%\python\python.exe" (
     set "PYTHONPATH=%MAAPETIT_ROOT%\src;%PYTHONPATH%"
-    "%MAAPETIT_ROOT%\python\python.exe" -u -m maapetit.cli %QQ_ARGS%
+    "%MAAPETIT_ROOT%\python\python.exe" -u -c "import os,sys; sys.path.insert(0, os.path.join(os.environ['MAAPETIT_ROOT'], 'src')); from maapetit.cli.main import main; raise SystemExit(main())" %QQ_ARGS%
     exit /b %ERRORLEVEL%
 )
 

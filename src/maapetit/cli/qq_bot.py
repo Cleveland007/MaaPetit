@@ -827,7 +827,17 @@ class MaaPetitCliRunner:
         if self.cfg.maapetit.instance and "--instance" not in full_args and full_args and full_args[0] in ("run", "screenshot", "stop"):
             full_args.extend(["--instance", self.cfg.maapetit.instance])
 
-        cmd = [sys.executable, "-u", "-m", "maapetit.cli", *full_args]
+        src_dir = self.root / "src"
+        if src_dir.is_dir():
+            # Windows embeddable python (python312._pth) ignores PYTHONPATH; inject src explicitly.
+            boot = (
+                "import os,sys; "
+                "sys.path.insert(0, os.path.join(os.environ['MAAPETIT_ROOT'], 'src')); "
+                "from maapetit.cli.main import main; raise SystemExit(main())"
+            )
+            cmd = [sys.executable, "-u", "-c", boot, *full_args]
+        else:
+            cmd = [sys.executable, "-u", "-m", "maapetit.cli", *full_args]
         proc = await asyncio.create_subprocess_exec(
             *cmd,
             cwd=str(self.root),

@@ -278,6 +278,32 @@
     },
     "timeout": 3600000
   },
+  "MaaPetit_PortableAppliance_Deploy": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "maapetit.portable_appliance",
+    "custom_action_param": {
+      "action": "deploy",
+      "target": "cooking_station",
+      "custom_name": "",
+      "open_ui": true,
+      "max_place_retries": 4,
+      "max_scroll_pages": 2
+    },
+    "timeout": 90000
+  },
+  "MaaPetit_PortableAppliance_Stow": {
+    "recognition": "DirectHit",
+    "action": "Custom",
+    "custom_action": "maapetit.portable_appliance",
+    "custom_action_param": {
+      "action": "stow",
+      "target": "any",
+      "custom_name": "",
+      "stow_hold_s": 1.5
+    },
+    "timeout": 45000
+  },
   "MaaPetit_ShopBulkBuy": {
     "recognition": "DirectHit",
     "action": "Custom",

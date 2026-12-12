@@ -24,16 +24,18 @@ scripts\maapetit-qq.cmd init -H
 ```
 
 编辑 `config\qq-bot.toml`：
-- `[security].allowed_users = [你的主号QQ]`（**必填**，为空时拒绝所有消息）
+- `[security].allowed_users = [你的主号QQ]`、`notify_users = [你的主号QQ]`（**必填**，为空时拒绝所有消息）
 - 若希望连 MaaPetit 桌面客户端宿主（保留 HDR 色调映射与鼠标钩子）：设置 `[maapetit].host = "http://127.0.0.1:12701"`
-- 确保本机终端已执行过一次 `agy` 完成 Antigravity 登录认证。
+- 追求 QQ 快速响应推荐配置：`[agent].model = "gemini-4-hydrogen-low"`、`effort = "low"`（低推理快速模型）
+- Windows 若尚未安装 `agy` CLI，可在 PowerShell 执行 `irm https://antigravity.google/cli/install.ps1 | iex`（默认装至 `%LOCALAPPDATA%\agy\bin\agy.exe`，`qq_bot.py` 会自动探测，无需重启终端）；首次使用请运行一次 `agy` 确认登录态。
 
 ### 2. 启动 NapCat.Shell（建议使用 QQ 小号）
 
-1. 下载并解压 **NapCat.Shell Windows 版**，双击启动并用 **QQ 小号**扫码登录。
-2. 打开 NapCat WebUI（默认 `http://127.0.0.1:6099`）→ **网络配置 → 新建 → WebSocket 服务器**：
+1. 下载并解压 **NapCat.Shell Windows 版**（`NapCat.Shell.Windows.Node.zip` `v4.18.42`；注：上游 `NapNeko/NapCatQQ` 已停更清空 Release，可从归档仓库 `Cleveland007/NapCatQQ` 或 `XingYunStar/NapCatQQ` 获取），运行 `napcat.bat` 并用 **QQ 小号**扫码登录。
+2. 打开 NapCat WebUI（默认 `http://127.0.0.1:6099/webui`，token 见控制台日志或 `napcat\config\webui.json`）→ **网络配置 → 新建 → WebSocket 服务器**：
    - Host：`127.0.0.1`
    - Port：`3001`
+   - 消息上报格式：`array`
    - Token：与 `config\qq-bot.toml` 的 `[onebot].access_token` 保持一致（本地回环可留空，建议设置强随机串）。
 
 ### 3. 自检与启动桥接
@@ -116,8 +118,11 @@ scripts/maapetit-qq.sh serve
 
 ---
 
-## 四、安全建议
+## 四、安全建议与常见排障
 
 1. **只放行本人主号**：务必把 `[security].allowed_users` 设为你的主号 QQ，不要把机器人放进陌生人群并开放写入权限。
 2. **端口仅绑定本机回环**：OneBot WS 与本地 Webhook 默认仅监听 `127.0.0.1`，避免局域网越权访问。
-3. **Antigravity 权限控制**：可在 `[agent].mode` 中按需选择 `"plan"`（只读规划）或默认审批策略；如未先在终端执行 `agy` 登录，桥接器会在检测到 OAuth 提示时自动快速中止并提醒登录，不会卡死进程。
+3. **Antigravity 权限与低延迟配置**：推荐设置 `model = "gemini-4-hydrogen-low"` 与 `effort = "low"`；如未先在终端执行 `agy` 登录，桥接器会在检测到 OAuth 提示时自动快速中止并提醒登录，不会卡死进程。
+4. **Windows 嵌入式 Python 报 `No module named maapetit.cli`（已修复）**：MaaPetit 随包的 `python\python.exe` 包含 `python312._pth`，会忽略 `PYTHONPATH`。`scripts\maapetit-cli.cmd`、`scripts\maapetit-qq.cmd`、`jobs.py`（`--detach`）与 `qq_bot.py` 均已改为启动时显式注入 `src` 到 `sys.path`。
+5. **Windows 安装 `agy` 后 `/agent` 显示 `antigravity(❌)`（已修复）**：官方 PowerShell 安装脚本默认将 `agy.exe` 放在 `%LOCALAPPDATA%\agy\bin\agy.exe`，未重启终端前不在 `PATH` 中。现已新增 `discover_antigravity_binary()` 自动探测默认安装目录，`/agent` 与切换引擎均能正确识别。
+6. **源码目录与 `MaaPetit-App` 分离时 `--host` 报 403（已修复）**：远端宿主加载资源已改为相对路径 `./resource`，不再因绝对路径跨目录触发宿主路径安全拦截。

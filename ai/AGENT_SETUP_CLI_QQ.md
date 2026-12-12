@@ -45,8 +45,8 @@ Expected:
 The host running Antigravity + `maapetit-qq` **does NOT need desktop QQ open**. Use a secondary QQ account inside NapCatQQ:
 
 ### Windows (Recommended — Native, No Docker)
-1. Download and unzip **NapCat.Shell (Windows)** from NapNeko releases and launch it.
-2. Open WebUI `http://127.0.0.1:6099/webui` (get one-time token from console logs) and scan QR code with the bot QQ account.
+1. Download and unzip **NapCat.Shell (Windows)** (`NapCat.Shell.Windows.Node.zip`, `v4.18.42`) from the preserved archive releases (`Cleveland007/NapCatQQ` or `XingYunStar/NapCatQQ`, since upstream `NapNeko/NapCatQQ` ended and cleared releases) and launch `napcat.bat`.
+2. Open WebUI `http://127.0.0.1:6099/webui` (get one-time token from console logs or `napcat/config/webui.json`) and scan QR code with the bot QQ account.
 3. In **网络配置 → 新建 → WebSocket 服务器**, create and enable:
    - `host`: `127.0.0.1`
    - `port`: `3001`
@@ -138,5 +138,8 @@ model = ""                    # Optional, e.g. "gemini-4-hydrogen-low" (or "auto
 ## 6. Agent Troubleshooting Notes
 
 - **Bot does not reply in QQ**: Check `config/qq-bot.toml` `[security].allowed_users` includes the sender's QQ ID and NapCat WS server is enabled on `:3001`.
-- **Natural language reports auth required**: Run `<QQ> serve` from the user's own terminal (not a restricted sandbox) after signing in via `agy`.
-- **Slow natural-language turns**: Keep `effort = "low"` and optionally set `[agent].model` to a lightweight model from `agy models`. Fast deterministic actions should use `/` slash commands (`/验证`, `/状态`, `/停止`, `/截图`, `/预检`).
+- **Natural language reports auth required**: Install `agy` on Windows via `irm https://antigravity.google/cli/install.ps1 | iex` (default `%LOCALAPPDATA%\agy\bin\agy.exe`), run `agy` once to sign in, and launch `<QQ> serve` from the user's normal terminal.
+- **`/agent` shows `antigravity(❌)` on Windows even after installing `agy`**: Fixed via `discover_antigravity_binary()` in `qq_bot.py`, which checks `%LOCALAPPDATA%\agy\bin\agy.exe` and `~/.local/bin/agy` in addition to `PATH` (no terminal restart required).
+- **Windows bundled Python reports `No module named maapetit.cli`**: MaaPetit's embeddable `python\python.exe` ships a `python312._pth` file that ignores `PYTHONPATH`. Fixed in `scripts\maapetit-cli.cmd`, `scripts\maapetit-qq.cmd`, `jobs.py` (`--detach`), and `qq_bot.py` (`MaaPetitCliRunner`) by explicitly injecting `src` into `sys.path`.
+- **`--host http://127.0.0.1:12701` returns HTTP 403 on `resource/load`**: Occurs when CLI repo root differs from `MaaPetit-App` host root; fixed in `backends.py` by sending relative `["./resource"]`.
+- **Slow natural-language turns**: Set `[agent] model = "gemini-4-hydrogen-low"` and `effort = "low"` for fast, low-reasoning orchestration (verified via `agy models`). Fast deterministic actions should use `/` slash commands (`/验证`, `/状态`, `/停止`, `/截图`, `/预检`).

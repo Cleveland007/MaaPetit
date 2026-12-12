@@ -507,6 +507,47 @@ class QQBotRouterAndAgentBridgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("j1", msg)
         self.assertIn("window not found", msg)
 
+    async def test_webhook_dispatch_worker_endpoint_security_and_handoff(self) -> None:
+        from maapetit.cli.jobs import _try_remote_dispatch_worker
+
+        with tempfile.TemporaryDirectory() as tmp:
+            jobs_dir = Path(tmp) / "jobs"
+            valid_jdir = jobs_dir / "20261212-000001-abcd"
+            valid_jdir.mkdir(parents=True)
+            (valid_jdir / "job.json").write_text(json.dumps({"id": "20261212-000001-abcd"}), encoding="utf-8")
+
+            outside_dir = Path(tmp) / "outside"
+            outside_dir.mkdir(parents=True)
+            (outside_dir / "job.json").write_text(json.dumps({"id": "evil"}), encoding="utf-8")
+
+            cfg = QQBotConfig()
+            cfg.webhook = WebhookConfig(enabled=True, host="127.0.0.1", port=0, path="/maapetit-hook", secret="sec123")
+            service = QQBotService(cfg, root=ROOT)
+
+            wh = WebhookServer(cfg.webhook, service._on_webhook_payload, on_dispatch=service._on_dispatch_worker)
+            await wh.start()
+            dispatch_url = f"http://127.0.0.1:{wh.bound_port}/maapetit-dispatch"
+            try:
+                with mock.patch.dict(os.environ, {"MAAPETIT_CLI_JOBS_DIR": str(jobs_dir)}), mock.patch(
+                    "maapetit.cli.qq_bot.spawn_worker_for_job_dir", return_value=42424
+                ) as mock_spawn:
+                    # Rejects missing/wrong token
+                    pid_bad_tok = await asyncio.to_thread(_try_remote_dispatch_worker, dispatch_url, valid_jdir, token="wrong")
+                    self.assertIsNone(pid_bad_tok)
+                    self.assertEqual(mock_spawn.call_count, 0)
+
+                    # Rejects directory outside jobs_root()
+                    pid_outside = await asyncio.to_thread(_try_remote_dispatch_worker, dispatch_url, outside_dir, token="sec123")
+                    self.assertIsNone(pid_outside)
+                    self.assertEqual(mock_spawn.call_count, 0)
+
+                    # Succeeds for valid job dir inside jobs_root()
+                    pid_ok = await asyncio.to_thread(_try_remote_dispatch_worker, dispatch_url, valid_jdir, token="sec123")
+                    self.assertEqual(pid_ok, 42424)
+                    mock_spawn.assert_called_once_with(valid_jdir.resolve())
+            finally:
+                await wh.close()
+
 
 if __name__ == "__main__":
     unittest.main()

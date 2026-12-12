@@ -18,6 +18,8 @@ import tempfile
 import threading
 import time
 from typing import Any
+import urllib.error
+import urllib.request
 
 from maapetit.cli.backends import LocalMaafwBackend, RemoteHostBackend, deliver_webhook, format_run_summary
 from maapetit.cli.compiler import CliError, load_project_interface, resolve_root
@@ -178,44 +180,17 @@ def spawn_detached_job(
     }
     _atomic_write_json(jdir / "job.json", meta)
 
-    env = os.environ.copy()
-    env["MAAPETIT_ROOT"] = str(root)
-    env["MAAPETIT_CLI_JOBS_DIR"] = str(jobs_root())
-    env["PYTHONUTF8"] = "1"
-    env["PYTHONIOENCODING"] = "utf-8"
-    src_dir = root / "src"
-    if src_dir.is_dir():
-        existing_pp = env.get("PYTHONPATH", "")
-        parts = [p for p in existing_pp.split(os.pathsep) if p]
-        if str(src_dir) not in parts:
-            env["PYTHONPATH"] = os.pathsep.join([str(src_dir), *parts])
-
-    if src_dir.is_dir():
-        # Windows embeddable python (python312._pth) ignores PYTHONPATH; inject src explicitly.
-        boot = (
-            "import os,sys; "
-            "sys.path.insert(0, os.path.join(os.environ['MAAPETIT_ROOT'], 'src')); "
-            "from maapetit.cli.main import main; raise SystemExit(main())"
+    pid: int | None = None
+    dispatch_url = os.environ.get("MAAPETIT_CLI_DISPATCH_URL", "").strip()
+    if dispatch_url:
+        pid = _try_remote_dispatch_worker(
+            dispatch_url,
+            jdir,
+            token=os.environ.get("MAAPETIT_CLI_DISPATCH_TOKEN", "").strip(),
         )
-        cmd = [sys.executable, "-u", "-c", boot, "_worker", str(jdir)]
-    else:
-        cmd = [sys.executable, "-u", "-m", "maapetit.cli", "_worker", str(jdir)]
-    popen_kwargs: dict[str, Any] = {
-        "cwd": str(root),
-        "env": env,
-        "stdin": subprocess.DEVNULL,
-    }
-    if os.name == "nt":
-        popen_kwargs["creationflags"] = (
-            getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
-            | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-        )
-    else:
-        popen_kwargs["start_new_session"] = True
-
-    with open(stdout_path, "a", encoding="utf-8") as fo, open(stderr_path, "a", encoding="utf-8") as fe:
+    if pid is None:
         try:
-            proc = subprocess.Popen(cmd, stdout=fo, stderr=fe, **popen_kwargs)
+            pid = spawn_worker_for_job_dir(jdir, root=root)
         except OSError as exc:
             meta["status"] = "failed"
             meta["finished"] = _utc_now_iso()
@@ -223,9 +198,6 @@ def spawn_detached_job(
             _atomic_write_json(jdir / "job.json", meta)
             raise CliError(f"failed to start detached worker: {exc}", code="spawn_failed") from exc
 
-    pid = proc.pid
-    # Detached worker intentionally outlives parent; suppress GC ResourceWarning.
-    setattr(proc, "_child_created", False)
     meta["pid"] = pid
     _atomic_write_json(jdir / "job.json", meta)
 
@@ -243,6 +215,102 @@ def spawn_detached_job(
         "events": str(events_path),
         "hint": f"maapetit-cli job status {job_id}   (or: maapetit-cli job wait {job_id} --stall-after 120; maapetit-cli job cancel {job_id})",
     }
+
+
+def spawn_worker_for_job_dir(jdir: Path, *, root: Path | None = None) -> int:
+    """Spawn a detached ``maapetit.cli _worker <jdir>`` subprocess and return its PID."""
+    jdir = Path(jdir).resolve()
+    meta = _read_json_safe(jdir / "job.json")
+    if meta is None:
+        raise FileNotFoundError(f"job.json not found in {jdir}")
+    effective_root = root if root is not None else resolve_root(meta.get("root"))
+    stdout_path = Path(meta.get("stdout") or (jdir / "stdout.log"))
+    stderr_path = Path(meta.get("stderr") or (jdir / "stderr.log"))
+
+    env = os.environ.copy()
+    env["MAAPETIT_ROOT"] = str(effective_root)
+    env["MAAPETIT_CLI_JOBS_DIR"] = str(jdir.parent)
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    # Prevent worker from inheriting dispatch vars.
+    env.pop("MAAPETIT_CLI_DISPATCH_URL", None)
+    env.pop("MAAPETIT_CLI_DISPATCH_TOKEN", None)
+    src_dir = effective_root / "src"
+    if src_dir.is_dir():
+        existing_pp = env.get("PYTHONPATH", "")
+        parts = [p for p in existing_pp.split(os.pathsep) if p]
+        if str(src_dir) not in parts:
+            env["PYTHONPATH"] = os.pathsep.join([str(src_dir), *parts])
+
+    if src_dir.is_dir():
+        # Windows embeddable python (python312._pth) ignores PYTHONPATH; inject src explicitly.
+        boot = (
+            "import os,sys; "
+            "sys.path.insert(0, os.path.join(os.environ['MAAPETIT_ROOT'], 'src')); "
+            "from maapetit.cli.main import main; raise SystemExit(main())"
+        )
+        cmd = [sys.executable, "-u", "-c", boot, "_worker", str(jdir)]
+    else:
+        cmd = [sys.executable, "-u", "-m", "maapetit.cli", "_worker", str(jdir)]
+
+    popen_kwargs: dict[str, Any] = {
+        "cwd": str(effective_root),
+        "env": env,
+        "stdin": subprocess.DEVNULL,
+    }
+    if os.name == "nt":
+        base_flags = (
+            getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+            | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        )
+        breakaway_flag = getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x01000000)
+        flag_attempts = [base_flags | breakaway_flag, base_flags]
+    else:
+        popen_kwargs["start_new_session"] = True
+        flag_attempts = [None]
+
+    proc: subprocess.Popen[Any] | None = None
+    last_exc: OSError | None = None
+    with open(stdout_path, "a", encoding="utf-8") as fo, open(stderr_path, "a", encoding="utf-8") as fe:
+        for flags in flag_attempts:
+            kwargs = dict(popen_kwargs)
+            if flags is not None:
+                kwargs["creationflags"] = flags
+            try:
+                proc = subprocess.Popen(cmd, stdout=fo, stderr=fe, **kwargs)
+                break
+            except OSError as exc:
+                last_exc = exc
+                # Retry without CREATE_BREAKAWAY_FROM_JOB when parent Job Object forbids breakaway (WinError 5).
+                if getattr(exc, "winerror", None) == 5 and flags is not None and len(flag_attempts) > 1:
+                    continue
+                raise
+    if proc is None:
+        assert last_exc is not None
+        raise last_exc
+
+    pid = proc.pid
+    # Detached worker intentionally outlives parent; suppress GC ResourceWarning.
+    setattr(proc, "_child_created", False)
+    return pid
+
+
+def _try_remote_dispatch_worker(dispatch_url: str, jdir: Path, *, token: str = "") -> int | None:
+    """Ask a long-lived local daemon (e.g. maapetit-qq) to spawn ``_worker`` outside short-lived agent Job Objects."""
+    body = json.dumps({"job_dir": str(jdir.resolve())}, ensure_ascii=False).encode("utf-8")
+    headers = {"Content-Type": "application/json; charset=utf-8"}
+    if token:
+        headers["X-MaaPetit-Token"] = token
+    req = urllib.request.Request(dispatch_url, data=body, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=5.0) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            data = json.loads(raw)
+            if isinstance(data, dict) and data.get("ok") and isinstance(data.get("pid"), int):
+                return int(data["pid"])
+    except Exception:
+        return None
+    return None
 
 
 def job_status(job_id: str) -> dict[str, Any]:

@@ -38,6 +38,7 @@ from typing import Any, Awaitable, Callable
 import urllib.parse
 
 from maapetit.cli.compiler import CliError, is_task_visible, load_project_interface, resolve_root, task_catalog
+from maapetit.cli.jobs import jobs_root, spawn_worker_for_job_dir
 from maapetit.cli.manifest import install_skill
 
 _WS_MAGIC_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -97,6 +98,11 @@ class WebhookConfig:
         connect_host = "127.0.0.1" if self.host in ("0.0.0.0", "::", "") else self.host
         norm_path = self.path if self.path.startswith("/") else f"/{self.path}"
         return f"http://{connect_host}:{self.port}{norm_path}"
+
+    @property
+    def dispatch_url(self) -> str:
+        connect_host = "127.0.0.1" if self.host in ("0.0.0.0", "::", "") else self.host
+        return f"http://{connect_host}:{self.port}/maapetit-dispatch"
 
 
 @dataclass
@@ -1178,6 +1184,8 @@ class AgentBridge:
                     "MAAPETIT_ROOT": str(self.root),
                     "MAAPETIT_CLI_HOST": self.cfg.maapetit.host,
                     "MAAPETIT_CLI_WEBHOOK": self.cfg.webhook.url if self.cfg.webhook.enabled else "",
+                    "MAAPETIT_CLI_DISPATCH_URL": self.cfg.webhook.dispatch_url if self.cfg.webhook.enabled else "",
+                    "MAAPETIT_CLI_DISPATCH_TOKEN": self.cfg.webhook.secret if self.cfg.webhook.enabled else "",
                 }
             )
             t_start = time.monotonic()
@@ -1782,7 +1790,7 @@ class QQBotRouter:
         _, data = await self.cli.run(cmd_args)
         if not data.get("ok"):
             return [text_segment(f"❌ 启动任务失败：{data.get('error')}")]
-        job_id = str(data.get("job_id") or data.get("id") or "")
+        job_id = str(data.get("job") or data.get("job_id") or data.get("id") or "")
         if job_id:
             self.job_origins[job_id] = target
         return [
@@ -1818,14 +1826,22 @@ class QQBotRouter:
 
 
 WebhookCallback = Callable[[dict[str, Any]], Awaitable[None]]
+DispatchCallback = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 
 
 class WebhookServer:
-    """Pure-stdlib async HTTP server receiving ``maapetit-cli --webhook`` POSTs."""
+    """Pure-stdlib async HTTP server receiving ``maapetit-cli --webhook`` POSTs and worker dispatch requests."""
 
-    def __init__(self, cfg: WebhookConfig, on_payload: WebhookCallback):
+    def __init__(
+        self,
+        cfg: WebhookConfig,
+        on_payload: WebhookCallback,
+        *,
+        on_dispatch: DispatchCallback | None = None,
+    ):
         self.cfg = cfg
         self.on_payload = on_payload
+        self.on_dispatch = on_dispatch
         self._server: asyncio.AbstractServer | None = None
 
     async def start(self) -> None:
@@ -1875,7 +1891,9 @@ class WebhookServer:
                 return
 
             norm_path = self.cfg.path if self.cfg.path.startswith("/") else f"/{self.cfg.path}"
-            if method != "POST" or req_path != norm_path:
+            is_webhook = method == "POST" and req_path == norm_path
+            is_dispatch = method == "POST" and req_path == "/maapetit-dispatch" and self.on_dispatch is not None
+            if not is_webhook and not is_dispatch:
                 await self._write_json(writer, 404, "Not Found", {"ok": False, "error": "not found"})
                 return
 
@@ -1888,6 +1906,14 @@ class WebhookServer:
             payload = json.loads(body.decode("utf-8", errors="replace"))
             if not isinstance(payload, dict):
                 await self._write_json(writer, 400, "Bad Request", {"ok": False, "error": "JSON object required"})
+                return
+
+            if is_dispatch:
+                assert self.on_dispatch is not None
+                result = await self.on_dispatch(payload)
+                status = 200 if result.get("ok") else 400
+                reason = "OK" if status == 200 else "Bad Request"
+                await self._write_json(writer, status, reason, result)
                 return
 
             await self.on_payload(payload)
@@ -2102,11 +2128,34 @@ class QQBotService:
         )
         await self._stop_event.wait()
 
+    async def _on_dispatch_worker(self, payload: dict[str, Any]) -> dict[str, Any]:
+        raw_dir = str(payload.get("job_dir") or "").strip()
+        if not raw_dir:
+            return {"ok": False, "error": "job_dir is required"}
+        try:
+            jdir = Path(raw_dir).expanduser().resolve()
+            root_jobs = jobs_root().resolve()
+            jdir.relative_to(root_jobs)
+        except Exception:
+            return {"ok": False, "error": "job_dir must be inside jobs root"}
+        if not (jdir / "job.json").is_file():
+            return {"ok": False, "error": "job.json not found in job_dir"}
+        try:
+            pid = await asyncio.to_thread(spawn_worker_for_job_dir, jdir)
+        except Exception as exc:
+            return {"ok": False, "error": f"failed to spawn worker: {exc}"}
+        self._log(f"dispatched detached worker outside agent job-object: job={jdir.name} pid={pid}")
+        return {"ok": True, "job": jdir.name, "pid": pid}
+
     async def serve(self) -> None:
         if not self.cfg.security.allowed_users:
             self._log("WARNING: security.allowed_users is empty; all incoming QQ messages will be ignored!")
         if self.cfg.webhook.enabled:
-            self._webhook_server = WebhookServer(self.cfg.webhook, self._on_webhook_payload)
+            self._webhook_server = WebhookServer(
+                self.cfg.webhook,
+                self._on_webhook_payload,
+                on_dispatch=self._on_dispatch_worker,
+            )
             await self._webhook_server.start()
             self._log(f"webhook receiver listening on {self.cfg.webhook.url}")
 

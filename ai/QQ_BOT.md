@@ -51,6 +51,21 @@ scripts\maapetit-qq.cmd test-message "/验证" -H
 scripts\maapetit-qq.cmd serve
 ```
 
+### 4. Windows 一键启停与开机自启（推荐）
+
+在 NapCat WebUI（或 `napcat\config\webui.json`）将 `autoLoginAccount` 设为机器人小号 QQ 后，重启即可自动快速登录（免反复扫码）。之后直接双击或运行：
+
+```bat
+:: 一键启动（自动探测并按需拉起 MaaPetit 客户端 + NapCat.Shell + QQ 机器人，防重复启动）
+scripts\start-qq-bot.cmd
+
+:: 一键停止（仅停 QQ 机器人与 NapCat，不影响游戏与 MaaPetit 客户端）
+scripts\stop-qq-bot.cmd
+```
+
+- 默认自动探测同级目录 `..\NapCat\napcat.bat` 与 `..\MaaPetit-App\MaaPetit.exe`，也可用环境变量 `MAAPETIT_NAPCAT_DIR` / `MAAPETIT_APP_EXE` 指定自定义路径。
+- 如需开机自启：把 `scripts\start-qq-bot.cmd` 建快捷方式放到 `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\`，目标参数加 `--no-pause`、运行方式选「最小化」即可。
+
 ---
 
 ## 二、macOS / Linux 开发与验证

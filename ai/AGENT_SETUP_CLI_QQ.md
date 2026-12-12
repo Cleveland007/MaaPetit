@@ -118,6 +118,10 @@ model = ""                    # Optional, e.g. "gemini-4-hydrogen-low" (or "auto
    Confirm stderr prints:
    - `webhook receiver listening on http://127.0.0.1:18080/maapetit-hook`
    - `connected to OneBot v11 WS`
+4. **Windows one-click start/stop & auto-login (recommended)**:
+   - Set `autoLoginAccount` to the bot QQ in NapCat's `napcat\config\webui.json` so restarts auto-login without re-scanning QR.
+   - Use `scripts\start-qq-bot.cmd` (auto-discovers sibling `..\NapCat\napcat.bat` and `..\MaaPetit-App\MaaPetit.exe`, skips already-running services; supports `--no-pause` / `--no-app` and `MAAPETIT_NAPCAT_DIR` / `MAAPETIT_APP_EXE`) and `scripts\stop-qq-bot.cmd` (stops QQ Bot + NapCat without closing the game).
+   - For Windows auto-start on login, place a minimized shortcut to `scripts\start-qq-bot.cmd --no-pause` in `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\`.
 
 ---
 

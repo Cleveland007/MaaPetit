@@ -109,3 +109,26 @@ def test_select_cooking_recipe_fails_closed_when_not_found() -> None:
     assert ok is False
     assert resolved == "佛跳墙"
     assert reason == "recipe_not_found"
+
+
+def test_auto_cook_defaults_to_white_and_succeeds_when_ingredients_missing() -> None:
+    from maapetit.agent.action.cooking import run_auto_cook_loop
+    from maapetit.agent.cooking_vision import CookStartButton, DEFAULT_COOK_MAX_QUALITY
+
+    assert DEFAULT_COOK_MAX_QUALITY == "white"
+    root = Path(__file__).resolve().parents[1]
+    iface = load_project_interface(root)
+    default_plan = compile_plan(root, iface, task_names=["auto_cook"])
+    assert default_plan["tasks"][0]["pipeline_override"]["MaaPetit_AutoCook"]["custom_action_param"]["max_quality"] == "white"
+
+    class _InsufficientVision:
+        auto_cook_ready = True
+        def detect_high_quality_warning(self, *_a, **_kw): return None
+        def detect_cook_button(self, _frame):
+            return CookStartButton((1140, 668), (1040, 640, 200, 56), 0.95, 0.0, enabled=False, kind="insufficient")
+
+    rt = _FakeRecipeRuntime({})
+    res = run_auto_cook_loop(rt, _InsufficientVision())  # type: ignore[arg-type]
+    assert res.succeeded is True
+    assert res.stop_reason == "ingredients_exhausted"
+    assert res.rounds == 0

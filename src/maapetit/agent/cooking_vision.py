@@ -51,7 +51,7 @@ COOK_MAX_QUALITY_ALLOWED: dict[str, frozenset[str]] = {
     "purple": frozenset(("normal", "blue", "purple")),
     "gold": frozenset(("normal", "blue", "purple", "gold")),
 }
-DEFAULT_COOK_MAX_QUALITY = "blue"
+DEFAULT_COOK_MAX_QUALITY = "white"
 
 # Recipe alias map (canonical in-game Chinese recipe names).
 COOKING_RECIPE_ALIASES: dict[str, str] = {

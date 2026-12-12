@@ -333,7 +333,7 @@ def run_auto_cook_loop(
                 break
         if not btn1.enabled:
             stop_reason = "ingredients_exhausted"
-            runtime.log(f"「开始烹饪」按钮当前不可用（材料已耗尽或未满足配方，共完成 {rounds} 轮），自动做菜安全停止。")
+            runtime.log(f"食材不足或已耗尽（共完成 {rounds} 轮），自动做菜标记完成并继续后续任务。")
             break
 
         report1 = vision.inspect_slots(frame1, max_quality=tier)

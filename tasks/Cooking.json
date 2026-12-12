@@ -4,7 +4,7 @@
       "type": "select",
       "label": "$option.AutoCook_MaxQuality.label",
       "description": "$option.AutoCook_MaxQuality.description",
-      "default_case": "blue",
+      "default_case": "white",
       "cases": [
         {
           "name": "white",

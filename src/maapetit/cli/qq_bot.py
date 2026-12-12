@@ -385,6 +385,36 @@ def discover_workbuddy_binary() -> str | None:
     return None
 
 
+def discover_antigravity_binary() -> str | None:
+    """Locate Antigravity CLI (`agy`) on PATH or standard per-OS install locations."""
+    found = shutil.which("agy")
+    if found:
+        return found
+
+    candidates: list[Path] = []
+    if os.name == "nt":
+        local_app = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+        candidates.extend(
+            [
+                local_app / "agy" / "bin" / "agy.exe",
+                local_app / "agy" / "bin" / "agy.cmd",
+                Path.home() / ".local" / "bin" / "agy.exe",
+            ]
+        )
+    else:
+        candidates.extend(
+            [
+                Path.home() / ".local" / "bin" / "agy",
+                Path("/usr/local/bin/agy"),
+            ]
+        )
+
+    for cand in candidates:
+        if cand.is_file():
+            return str(cand.resolve())
+    return None
+
+
 def resolve_agent_executable(provider: str, binary: str) -> str | None:
     norm = (provider or "").strip().lower()
     if binary:
@@ -393,8 +423,8 @@ def resolve_agent_executable(provider: str, binary: str) -> str | None:
             return found
     if norm in ("workbuddy", "codebuddy"):
         return discover_workbuddy_binary()
-    if norm == "antigravity" and not binary:
-        return resolve_executable("agy")
+    if norm == "antigravity":
+        return discover_antigravity_binary()
     return None
 
 
@@ -1424,7 +1454,11 @@ class QQBotRouter:
         if not choice or choice == "status":
             resolved = resolve_agent_executable(self.cfg.agent.provider, self.cfg.agent.binary)
             wb_bin = discover_workbuddy_binary()
-            agy_bin = resolve_executable("agy")
+            agy_bin = (
+                resolved
+                if self.cfg.agent.provider == "antigravity" and resolved
+                else discover_antigravity_binary()
+            )
             return [
                 text_segment(
                     "\n".join(

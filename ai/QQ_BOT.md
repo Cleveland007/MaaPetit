@@ -126,3 +126,4 @@ scripts/maapetit-qq.sh serve
 4. **Windows 嵌入式 Python 报 `No module named maapetit.cli`（已修复）**：MaaPetit 随包的 `python\python.exe` 包含 `python312._pth`，会忽略 `PYTHONPATH`。`scripts\maapetit-cli.cmd`、`scripts\maapetit-qq.cmd`、`jobs.py`（`--detach`）与 `qq_bot.py` 均已改为启动时显式注入 `src` 到 `sys.path`。
 5. **Windows 安装 `agy` 后 `/agent` 显示 `antigravity(❌)`（已修复）**：官方 PowerShell 安装脚本默认将 `agy.exe` 放在 `%LOCALAPPDATA%\agy\bin\agy.exe`，未重启终端前不在 `PATH` 中。现已新增 `discover_antigravity_binary()` 自动探测默认安装目录，`/agent` 与切换引擎均能正确识别。
 6. **源码目录与 `MaaPetit-App` 分离时 `--host` 报 403（已修复）**：远端宿主加载资源已改为相对路径 `./resource`，不再因绝对路径跨目录触发宿主路径安全拦截。
+7. **无交互 `agy -p` 报 `denied_actions: Bash`、泄漏原始 JSON 或响应慢（已修复）**：`AgentBridge` 在 `mode` 为默认/自动时改为传入 `--dangerously-skip-permissions --disable-slash-commands`（`mode = "plan"` 时仍保持只读），`parse_agent_output` 不再把空 `response` 的结构化 JSON 原文发到 QQ，并精简系统提示词避免多轮冗余查询；同时 `MaaPetitCLIBridge` 会忽略 `maafw` 原生 C++ 混入 stdout 的前置日志行，确保 `/自检` 等指令稳定解析 JSON。

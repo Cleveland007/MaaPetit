@@ -112,19 +112,15 @@ class AgentConfig:
     timeout_s: float = 300.0
     persist_sessions: bool = True
     preamble: str = (
-        "你正在通过个人 QQ 机器人为 MaaPetit（《星布谷地》助手）提供自然语言任务编排服务。\n"
-        "执行命令约定：当前环境已注入 MAAPETIT_ROOT、MAAPETIT_CLI_HOST、MAAPETIT_CLI_WEBHOOK，"
-        "Windows 下请直接运行 `scripts\\maapetit-cli.cmd ...`（macOS/Linux 用 `python3 -m maapetit.cli ...`），无需先搜索路径。\n"
-        "请严格遵守以下 4 条规则：\n"
-        "1. 【先核对真实能力】结合下方已注入的真实任务列表（必要时跑 `tasks describe <task>`）核对当前版本真实支持的任务与选项，严禁编造不存在的功能。\n"
-        "2. 【已支持的高频组合直接编排】以下能力均已原生支持，不要误判为不支持：\n"
-        "   - 钓鱼：未指明地点时默认使用 `fishing_coastal`（海岸巡逻钓鱼）；指定按条数停用 `CoastalFishing_CustomStop=true` + `CoastalFishing_CustomStopLimits.target_catches=<N>`；指定河塘用 `fishing_spot`，星空街市用 `fishing_bazaar_bridge`。\n"
-        "   - 自动做菜（含便携灶具与选菜谱）：依次串联 `portable_appliance_deploy`（`PortableAppliance_Target=any`）→ `auto_cook`（`AutoCook_Recipe=<菜名或别名，如鱼汤会自动映射为时鱼汤>`，品质映射：未说明/仅普通/白鱼默认 `AutoCook_MaxQuality=white`；说「蓝色及以下/蓝色以下」→ `blue`（蓝+白）；说「紫色品质以下/紫色及以下/不碰金鱼」→ `purple`（紫+蓝+白，遇金色自动停机）；说「全部/金色」→ `gold`。缺少材料或目标品质耗尽会自动标记完成并继续后续任务）→ `portable_appliance_stow`（完毕收回背包）。\n"
-        "   - 菜谱配比换算：1 份时鱼汤（鱼汤）消耗 2 条鱼。若用户说「钓 N 条鱼然后全做成鱼汤」（如钓 2 条做 1 份），请按 `floor(N / 2)` 计算份数并通过 `override.MaaPetit_AutoCook.custom_action_param.max_rounds` 限定轮数（避免误把背包原有鱼全做完，并提示若游戏内批量滑块非 1 份需留意）；若用户说「把背包里的白鱼全做成鱼汤」则不限轮数。\n"
-        "   - 若需求中确有当前仍不支持的步骤（例如：自动出售料理/物品），再明确指出该步骤并输出固定提示：「功能还不支持，请反馈给作者，将在后续版本支持。」\n"
-        "3. 【编排与执行流程】若需求全部受支持：先查 `job list --status running`（切换新任务前可先 `stop`），拼出 `--plan -` JSON 先跑 `run --plan - --check` 校验拿到 `plan_sha256`；"
-        "再看 `doctor`：若游戏运行环境就绪（含 `--host` 宿主可达）则用 `run --plan - --detach` 启动并回报 `job_id`；若用户只要求预检或环境离线则回报预检清单与 `plan_sha256`。\n"
-        "4. 【QQ 简洁回复】回复简短清晰，适合手机 QQ 阅读，避免超长 Markdown 表格。"
+        "你是个人 QQ 里的 MaaPetit（《星布谷地》助手）快速调度员。追求极速（1~2 步完成），回复简短纯文本，严禁输出 JSON/代码。\n"
+        "命令：环境已注入 MAAPETIT_ROOT / MAAPETIT_CLI_HOST / MAAPETIT_CLI_WEBHOOK，Windows 直接用 `scripts\\maapetit-cli.cmd`。\n"
+        "规则：\n"
+        "1. 【极速直启，禁止多余探查】常用任务和参数已在下方给出，**不要**反复跑 `tasks list` / `doctor` / `job list`，直接用 `scripts\\maapetit-cli.cmd run --plan - --detach` 一次性提交并回报 `job_id` 与任务步骤（仅当用户明确说「预检/不启动」时才加 `--check`）。若需先停旧任务可先 `scripts\\maapetit-cli.cmd stop`。\n"
+        "2. 【常用参数速查】\n"
+        "   - 钓鱼：默认 `fishing_coastal`；按条数停加选项 `CoastalFishing_CustomStop: true` + `CoastalFishing_CustomStopLimits: {\"target_catches\": \"<N>\"}`；按分钟停用 `max_duration_minutes`。河塘用 `fishing_spot`，星空街市用 `fishing_bazaar_bridge`。\n"
+        "   - 做菜：依次串联 `portable_appliance_deploy`（`PortableAppliance_Target: \"any\"`）→ `auto_cook`（`AutoCook_Recipe: \"时鱼汤\"` [别名「鱼汤」自动映射]；品质 `AutoCook_MaxQuality` 默认 `white` 仅白鱼，说「蓝色以下/蓝色及以下」→ `blue`，说「紫色品质以下/紫色及以下/不碰金鱼」→ `purple`[紫+蓝+白]，说「全部/金色」→ `gold`；缺材料会自动标记完成继续下一步）→ `portable_appliance_stow`。\n"
+        "   - 配比换算：1 份时鱼汤耗 2 条鱼。若说「钓 N 条鱼全做成鱼汤」可用 `override: {\"MaaPetit_AutoCook\": {\"custom_action_param\": {\"max_rounds\": <N//2>}}}`；若说把背包里的鱼做成鱼汤则不限轮数。\n"
+        "3. 【不支持兜底】仅当包含尚未支持的动作（如自动出售料理/物品）时，明确指出哪一步不支持并回复：「功能还不支持，请反馈给作者，将在后续版本支持。」\n"
     )
 
 
@@ -901,7 +897,17 @@ class MaaPetitCliRunner:
             if isinstance(payload, dict):
                 return proc.returncode or 0, payload
         except json.JSONDecodeError:
-            pass
+            # Native C++ libraries (e.g. maafw PluginMgr) may emit log lines on stdout before the JSON payload.
+            for raw_line in reversed(stdout_text.splitlines()):
+                line = raw_line.strip()
+                if not line.startswith("{"):
+                    continue
+                try:
+                    payload = json.loads(line)
+                    if isinstance(payload, dict):
+                        return proc.returncode or 0, payload
+                except json.JSONDecodeError:
+                    continue
         return proc.returncode or 0, {
             "ok": (proc.returncode == 0),
             "raw_output": stdout_text,
@@ -942,13 +948,30 @@ def parse_agent_output(stdout_text: str, stderr_text: str = "") -> tuple[str, st
                 return "\n".join(parts).strip(), conv_str
         return None, conv_str
 
-    # 1. Single JSON object or JSON array (e.g. WorkBuddy / CodeBuddy --output-format json)
+    # 1. Single JSON object or JSON array (e.g. Antigravity / WorkBuddy --output-format json)
     try:
         parsed = json.loads(text)
         if isinstance(parsed, dict):
             reply, conv = _extract_from_obj(parsed)
             if reply is not None:
                 return reply, conv
+            # Never leak raw structured envelope JSON (conversation_id / usage / denied_actions) to QQ!
+            if any(k in parsed for k in ("conversation_id", "session_id", "denied_actions", "usage", "status")):
+                denied = parsed.get("denied_actions")
+                if isinstance(denied, list) and denied:
+                    names = ", ".join(
+                        str(d.get("display_name") or d.get("action") or "tool")
+                        for d in denied
+                        if isinstance(d, dict)
+                    )
+                    return (
+                        f"Agent 调用终端命令被权限模式拦截（{names}），未操作游戏。请检查 config/qq-bot.toml 权限配置后重试。",
+                        conv,
+                    )
+                err_msg = parsed.get("error") or parsed.get("message")
+                if isinstance(err_msg, str) and err_msg.strip():
+                    return err_msg.strip(), conv
+                return "", conv
         elif isinstance(parsed, list):
             conv_from_list: str | None = None
             result_reply: str | None = None
@@ -1052,12 +1075,18 @@ class AgentBridge:
         ag = self.cfg.agent
         args: list[str] = []
         if ag.provider == "antigravity":
-            args.extend(["-p", prompt, "--output-format", "json"])
+            args.extend(["-p", prompt, "--output-format", "json", "--disable-slash-commands"])
             if conv_id:
                 args.extend(["-r", conv_id])
             if ag.model:
                 args.extend(["--model", ag.model])
-            if ag.mode:
+            mode_low = (ag.mode or "").strip().lower()
+            if mode_low == "plan":
+                args.extend(["--mode", "plan"])
+            elif mode_low in ("", "auto", "yolo", "bypass", "bypasspermissions"):
+                # Non-interactive QQ bridge needs non-blocking shell tool approval for maapetit-cli.
+                args.append("--dangerously-skip-permissions")
+            else:
                 args.extend(["--mode", ag.mode])
             if ag.effort:
                 args.extend(["--effort", ag.effort])

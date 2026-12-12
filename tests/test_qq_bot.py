@@ -201,6 +201,54 @@ class QQBotConfigAndSecurityTests(unittest.TestCase):
         self.assertEqual(reply4, "OK")
         self.assertEqual(conv4, "wb-sess-1")
 
+        # Antigravity JSON envelope with empty response and denied_actions must never leak raw JSON
+        denied_json = json.dumps(
+            {
+                "conversation_id": "5fadd4e4-e0cb-4653-8781-f6db50c99c2c",
+                "status": "SUCCESS",
+                "response": "",
+                "duration_seconds": 80.5,
+                "num_turns": 1,
+                "usage": {"input_tokens": 23005, "output_tokens": 1429},
+                "denied_actions": [{"action": "command", "display_name": "Bash"}],
+            }
+        )
+        reply5, conv5 = parse_agent_output(denied_json)
+        self.assertEqual(conv5, "5fadd4e4-e0cb-4653-8781-f6db50c99c2c")
+        self.assertIn("Bash", reply5)
+        self.assertIn("权限", reply5)
+        self.assertNotIn("conversation_id", reply5)
+
+        # Antigravity JSON envelope with empty response and no denied_actions returns empty string, not raw JSON
+        empty_env = json.dumps({"conversation_id": "conv-empty", "status": "SUCCESS", "response": ""})
+        reply6, conv6 = parse_agent_output(empty_env)
+        self.assertEqual(reply6, "")
+        self.assertEqual(conv6, "conv-empty")
+
+    def test_antigravity_build_command_flags(self) -> None:
+        cfg = QQBotConfig()
+        cfg.agent.provider = "antigravity"
+        cfg.agent.model = "gemini-4-hydrogen-low"
+        cfg.agent.effort = "none"
+        cfg.agent.mode = "auto"
+        bridge = AgentBridge(cfg, root=ROOT)
+
+        argv_auto = bridge._build_command("agy.exe", "hello", None)
+        self.assertIn("--disable-slash-commands", argv_auto)
+        self.assertIn("--dangerously-skip-permissions", argv_auto)
+        self.assertNotIn("--mode", argv_auto)
+        self.assertIn("--effort", argv_auto)
+        self.assertIn("none", argv_auto)
+
+        cfg.agent.mode = "plan"
+        argv_plan = bridge._build_command("agy.exe", "hello", "conv-1")
+        self.assertIn("--disable-slash-commands", argv_plan)
+        self.assertNotIn("--dangerously-skip-permissions", argv_plan)
+        self.assertIn("--mode", argv_plan)
+        self.assertIn("plan", argv_plan)
+        self.assertIn("-r", argv_plan)
+        self.assertIn("conv-1", argv_plan)
+
 
 class QQBotNetworkAndProtocolTests(unittest.IsolatedAsyncioTestCase):
     async def test_pure_stdlib_websocket_client_server_large_payload_and_auth(self) -> None:

@@ -119,7 +119,7 @@ class AgentConfig:
         "1. 【先核对真实能力】结合下方已注入的真实任务列表（必要时跑 `tasks describe <task>`）核对当前版本真实支持的任务与选项，严禁编造不存在的功能。\n"
         "2. 【已支持的高频组合直接编排】以下能力均已原生支持，不要误判为不支持：\n"
         "   - 钓鱼：未指明地点时默认使用 `fishing_coastal`（海岸巡逻钓鱼）；指定按条数停用 `CoastalFishing_CustomStop=true` + `CoastalFishing_CustomStopLimits.target_catches=<N>`；指定河塘用 `fishing_spot`，星空街市用 `fishing_bazaar_bridge`。\n"
-        "   - 自动做菜（含便携灶具与选菜谱）：依次串联 `portable_appliance_deploy`（`PortableAppliance_Target=any`）→ `auto_cook`（`AutoCook_Recipe=<菜名或别名，如鱼汤会自动映射为时鱼汤>`，默认 `AutoCook_MaxQuality=white` 仅使用白色普通品质食材，缺少材料或白品质耗尽会自动标记完成并继续后续任务）→ `portable_appliance_stow`（完毕收回背包）。\n"
+        "   - 自动做菜（含便携灶具与选菜谱）：依次串联 `portable_appliance_deploy`（`PortableAppliance_Target=any`）→ `auto_cook`（`AutoCook_Recipe=<菜名或别名，如鱼汤会自动映射为时鱼汤>`，品质映射：未说明/仅普通/白鱼默认 `AutoCook_MaxQuality=white`；说「蓝色及以下/蓝色以下」→ `blue`（蓝+白）；说「紫色品质以下/紫色及以下/不碰金鱼」→ `purple`（紫+蓝+白，遇金色自动停机）；说「全部/金色」→ `gold`。缺少材料或目标品质耗尽会自动标记完成并继续后续任务）→ `portable_appliance_stow`（完毕收回背包）。\n"
         "   - 菜谱配比换算：1 份时鱼汤（鱼汤）消耗 2 条鱼。若用户说「钓 N 条鱼然后全做成鱼汤」（如钓 2 条做 1 份），请按 `floor(N / 2)` 计算份数并通过 `override.MaaPetit_AutoCook.custom_action_param.max_rounds` 限定轮数（避免误把背包原有鱼全做完，并提示若游戏内批量滑块非 1 份需留意）；若用户说「把背包里的白鱼全做成鱼汤」则不限轮数。\n"
         "   - 若需求中确有当前仍不支持的步骤（例如：自动出售料理/物品），再明确指出该步骤并输出固定提示：「功能还不支持，请反馈给作者，将在后续版本支持。」\n"
         "3. 【编排与执行流程】若需求全部受支持：先查 `job list --status running`（切换新任务前可先 `stop`），拼出 `--plan -` JSON 先跑 `run --plan - --check` 校验拿到 `plan_sha256`；"
